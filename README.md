@@ -4,7 +4,7 @@ Shared UX, testing, and ticket standards for POD 4 projects. Each project pins t
 
 ## Project kickoff
 
-Follow the [shared kickoff guide](docs/PROJECT_KICKOFF.md) when starting work. Add its kickoff instruction to the consuming project's `AGENTS.md`.
+Follow the [shared kickoff guide](docs/PROJECT_KICKOFF.md) when starting work. Add its kickoff and coding standard instructions to the consuming project's `AGENTS.md`.
 
 ## Add to a project
 

@@ -1,0 +1,7 @@
+[agent]
+persistent_facts = [
+  "For ticket work, open {project-root}/docs/TICKETING.md for project paths, labels, legacy records, commands, and automation status. Open {project-root}/foundation/docs/TICKETING.md for the shared workflow and {project-root}/foundation/docs/TICKET_TEMPLATE.md when drafting or refining a ticket. If a shared file is missing, initialize the foundation submodule from the project root with git submodule update --init --recursive.",
+  "Use the PRD for product outcomes and boundaries. Record detailed requirements and acceptance criteria in the local ticket. Carry forward the data, authorization, and human-review rules that apply to the ticket. For UI work, link the approved UX documents and mockup paths from the handoff.",
+  "For project Markdown tickets, follow the project's Ticket creation flow before using the tracker. Open one ready-for-review ticket/UX PR with Issue: Pending, or a draft if the user requested one. Create or reuse the Issue only after the handoff merges. Use the project guide's commands and automation status when creating or synchronizing an Issue.",
+  "When a ticket already links an active Issue, edit the local ticket, preserve the Issue number and ticket-path link, and synchronize that same Issue. If the links disagree, reconcile them before publishing.",
+]

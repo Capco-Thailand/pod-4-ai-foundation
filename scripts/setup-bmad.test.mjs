@@ -25,7 +25,7 @@ function install(root) {
   });
 }
 
-test('installs both overrides, keeps an existing project guide, and can run again', (t) => {
+test('installs all three overrides, keeps an existing project guide, and can run again', (t) => {
   const root = createProject(t);
   const ticketGuide = join(root, 'docs/TICKETING.md');
   mkdirSync(dirname(ticketGuide));
@@ -33,13 +33,14 @@ test('installs both overrides, keeps an existing project guide, and can run agai
 
   const setup = install(root);
   assert.equal(setup.status, 0, setup.stderr);
-  for (const name of ['bmad-ux.toml', 'bmad-agent-po.toml']) {
+  for (const name of ['bmad-ux.toml', 'bmad-agent-po.toml', 'bmad-build.toml']) {
     assert.deepEqual(
       readFileSync(join(root, '_bmad/custom', name)),
       readFileSync(join(root, 'foundation/bmad/custom', name)),
     );
   }
   assert.ok(existsSync(join(root, 'docs/UX_THEME_FOUNDATION.md')));
+  assert.ok(existsSync(join(root, 'docs/TESTING_STANDARD.md')));
   assert.equal(readFileSync(ticketGuide, 'utf8'), '# Existing project rules\n');
 
   const repeat = install(root);
@@ -58,5 +59,6 @@ test('reports a conflicting override before installing any other files', (t) => 
   assert.match(setup.stderr, /git diff --no-index -- _bmad\/custom\/bmad-agent-po\.toml/);
   assert.equal(readFileSync(customPo, 'utf8'), '[agent]\npersistent_facts = ["project rule"]\n');
   assert.ok(!existsSync(join(root, '_bmad/custom/bmad-ux.toml')));
+  assert.ok(!existsSync(join(root, '_bmad/custom/bmad-build.toml')));
   assert.ok(!existsSync(join(root, 'docs')));
 });

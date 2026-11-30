@@ -34,15 +34,15 @@ Use [pod4-deliver-feature](skills/pod4-deliver-feature/SKILL.md) for projects th
 
 Use the project's ticket guide to supply preflight and build commands, branch names, evidence requirements, and GitHub settings.
 
-## Set up BMad UX and Product Owner
+## Set up BMad UX, Product Owner, and Build
 
-From the project root, initialize the submodule and run the setup script. Install the upstream BMad UX and Product Owner skills in the project using BMad's normal setup so its runtime can load the overrides.
+From the project root, initialize the submodule and run the setup script. Install the upstream BMad UX, Product Owner, and Build skills in the project using BMad's normal setup so its runtime can load the overrides.
 
 ```sh
 git submodule update --init --recursive
 node foundation/scripts/setup-bmad.mjs
 ```
 
-The script installs the two team overrides in `_bmad/custom/` and creates `docs/TICKETING.md` and `docs/UX_THEME_FOUNDATION.md` if absent. Fill in the project guides with your ticket settings and theme decisions. Commit the project files with the pinned submodule reference.
+The script installs the three team overrides in `_bmad/custom/` and creates `docs/TICKETING.md`, `docs/UX_THEME_FOUNDATION.md`, and `docs/TESTING_STANDARD.md` if absent. Fill in the project guides with your ticket settings, theme decisions, and verification commands. Commit the project files with the pinned submodule reference.
 
 Setup keeps existing project guides and identical overrides. If an override differs, it prints a comparison command for each conflict and exits before writing any files. Review those differences before adopting the shared override. Keep project-specific instructions in the project guides or follow the upstream customization mechanism for additional rules.

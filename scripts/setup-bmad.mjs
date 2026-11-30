@@ -5,9 +5,11 @@ import { fileURLToPath } from 'node:url';
 const overrides = [
   ['foundation/bmad/custom/bmad-ux.toml', '_bmad/custom/bmad-ux.toml'],
   ['foundation/bmad/custom/bmad-agent-po.toml', '_bmad/custom/bmad-agent-po.toml'],
+  ['foundation/bmad/custom/bmad-build.toml', '_bmad/custom/bmad-build.toml'],
 ];
 
 const projectGuides = [
+  ['foundation/bmad/project-docs/TESTING_STANDARD.md', 'docs/TESTING_STANDARD.md'],
   ['foundation/bmad/project-docs/TICKETING.md', 'docs/TICKETING.md'],
   ['foundation/bmad/project-docs/UX_THEME_FOUNDATION.md', 'docs/UX_THEME_FOUNDATION.md'],
 ];

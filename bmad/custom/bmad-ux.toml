@@ -1,0 +1,8 @@
+[workflow]
+persistent_facts = [
+  "skill:ui-ux-pro-max",
+  "For a UI ticket, read the ticket first. Open {project-root}/docs/UX_THEME_FOUNDATION.md for project tokens, then {project-root}/foundation/docs/DESIGN_STANDARD.md and {project-root}/foundation/docs/VISUAL_UX_CONSTRAINTS.md for the shared handoff and visual checks. If a shared file is missing, initialize the foundation submodule from the project root with git submodule update --init --recursive.",
+]
+on_complete = """
+For a UI ticket, complete the BMad UI handoff in {project-root}/foundation/docs/DESIGN_STANDARD.md, including recorded mockup checks and Sofia's links in the ticket. Open {project-root}/docs/TICKETING.md and follow its Ticket creation flow for the ticket/UX PR and subsequent Issue creation. Use its automation status and project commands.
+"""

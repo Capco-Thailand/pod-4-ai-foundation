@@ -1,6 +1,6 @@
 # POD 4 AI Foundation
 
-Shared UX, testing, and ticket standards for POD 4 projects. Each project pins the foundation version through a Git submodule.
+Shared engineering, UX, testing, and ticket standards for POD 4 projects. Each project pins the foundation version through a Git submodule.
 
 ## Project kickoff
 
@@ -18,6 +18,7 @@ Commit `.gitmodules` and the `foundation` Git link together. On an existing clon
 
 Use the project root `AGENTS.md` to name the files readers must open by task. Keep project commands, fixtures, labels, exceptions, and the configured theme with the consuming project.
 
+- Engineering work follows the [shared guardrails](docs/ENGINEERING_GUARDRAILS.md) for scope, access, data, side effects, and acceptance.
 - Tests use the local test guide and [shared testing standard](docs/TESTING_STANDARD.md).
 - Tickets use the local ticket guide, [shared workflow](docs/TICKETING.md), and [ticket template](docs/TICKET_TEMPLATE.md).
 - UX uses the local theme and the [shared design standard](docs/DESIGN_STANDARD.md) and [visual and UX constraints](docs/VISUAL_UX_CONSTRAINTS.md). Use the [theme template](docs/UX_THEME_FOUNDATION.md) to set up the local theme.

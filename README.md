@@ -27,3 +27,9 @@ git -C foundation fetch origin
 git -C foundation checkout --detach COMMIT_SHA
 git add foundation
 ```
+
+## Feature delivery skill
+
+Use [pod4-deliver-feature](skills/pod4-deliver-feature/SKILL.md) for projects that follow the shared ticket workflow and have `bmad-build` installed. Keep a local skill entry at `.agents/skills/pod4-deliver-feature/SKILL.md` with the same name and a short instruction to open `foundation/skills/pod4-deliver-feature/SKILL.md`. Link that entry from the project root `AGENTS.md` and any existing feature-delivery command. The local entry stays discoverable from a fresh clone and reads the workflow at the pinned submodule commit.
+
+Use the project's ticket guide to supply preflight and build commands, branch names, evidence requirements, and GitHub settings.

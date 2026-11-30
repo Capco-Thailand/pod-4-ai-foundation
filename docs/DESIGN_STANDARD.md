@@ -1,6 +1,6 @@
 # Design standard
 
-PO/UX design output is browser-viewable HTML, CSS, and JavaScript under `design/`. These files show intended pages and interactions; the new project's application architecture determines where the implemented UI lives. Configure the project-level [UX theme foundation](UX_THEME_FOUNDATION.md) before the first UI handoff. It starts without a brand or token values; each UI ticket inherits the choices made for its project.
+PO/UX design output is browser-viewable HTML, CSS, and JavaScript under `design/`. These files show intended pages and interactions; the new project's application architecture determines where the implemented UI lives. Configure the project theme at `docs/UX_THEME_FOUNDATION.md` in the consuming repository before the first UI handoff. It starts without a brand or token values; each UI ticket inherits the choices made for its project.
 
 ## Layout
 
@@ -14,7 +14,7 @@ Use semantic HTML and working relative asset paths. Keep page-specific behavior 
 
 ## BMad UI handoff
 
-For UI work, `bmad-ux` reads the ticket requirements first, then this standard, the [UX theme foundation](UX_THEME_FOUNDATION.md), and [VISUAL_UX_CONSTRAINTS.md](VISUAL_UX_CONSTRAINTS.md). Use UI UX Pro Max to check relevant layout, typography, responsive, interaction, and accessibility guidance for each affected screen. Record the checks and accepted choices in the UX handoff. `DESIGN.md` inherits project tokens and owns screen-specific appearance; `EXPERIENCE.md` owns information architecture, behavior, states, and flows. Create browser-viewable `design/page/<pagename>.html` mockups for relevant screens and link them from `design/page/index.html`. Name the delivered paths in the handoff. The two UX documents govern if a mockup differs.
+For UI work, `bmad-ux` reads the ticket requirements first, then the consuming project’s theme guide, this standard, and [VISUAL_UX_CONSTRAINTS.md](VISUAL_UX_CONSTRAINTS.md). Use UI UX Pro Max to check relevant layout, typography, responsive, interaction, and accessibility guidance for each affected screen. Record the checks and accepted choices in the UX handoff. `DESIGN.md` inherits project tokens and owns screen-specific appearance; `EXPERIENCE.md` owns information architecture, behavior, states, and flows. Create browser-viewable `design/page/<pagename>.html` mockups for relevant screens and link them from `design/page/index.html`. Name the delivered paths in the handoff. The two UX documents govern if a mockup differs.
 
 Before handoff, open each affected mockup at desktop and 320px (or the narrower project requirement). Check theme use, readable labels and values, keyboard focus, applicable loading/empty/error states, and horizontal overflow. Record the result and any remaining implementation-only checks. A mockup review is not browser E2E evidence for an implemented app.
 

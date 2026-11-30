@@ -1,10 +1,10 @@
 # POD 4 AI Foundation
 
-Shared UX standards for POD 4 projects. Each project pins the foundation version through a Git submodule.
+Shared UX, testing, and ticket standards for POD 4 projects. Each project pins the foundation version through a Git submodule.
 
 ## Add to a project
 
-After this repository has an initial commit, run from the consumer repository root:
+Run from the consumer repository root:
 
 ```sh
 git submodule add https://github.com/Capco-Thailand/pod-4-ai-foundation.git foundation
@@ -12,7 +12,11 @@ git submodule add https://github.com/Capco-Thailand/pod-4-ai-foundation.git foun
 
 Commit `.gitmodules` and the `foundation` Git link together. On an existing clone, use `git submodule update --init --recursive`. Developers and CI need read access to this private repository.
 
-In the project's `AGENTS.md`, link to the shared [design standard](docs/DESIGN_STANDARD.md) and [visual and UX constraints](docs/VISUAL_UX_CONSTRAINTS.md) under `foundation/docs/`. Use [the theme foundation](docs/UX_THEME_FOUNDATION.md) as a template for the project's own theme document so brand choices live with the project. BMad consumers should update their UX override to read the shared standards and the local theme.
+Use the project root `AGENTS.md` to name the files readers must open by task. Keep project commands, fixtures, labels, exceptions, and the configured theme with the consuming project.
+
+- Tests use the local test guide and [shared testing standard](docs/TESTING_STANDARD.md).
+- Tickets use the local ticket guide, [shared workflow](docs/TICKETING.md), and [ticket template](docs/TICKET_TEMPLATE.md).
+- UX uses the local theme and the [shared design standard](docs/DESIGN_STANDARD.md) and [visual and UX constraints](docs/VISUAL_UX_CONSTRAINTS.md). Use the [theme template](docs/UX_THEME_FOUNDATION.md) to set up the local theme.
 
 ## Update a project
 

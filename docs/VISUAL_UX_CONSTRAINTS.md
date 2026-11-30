@@ -1,6 +1,6 @@
 # Visual and UX Constraints
 
-Use this document when creating or changing product screens in `design/` or the application's UI. The [UX theme foundation](UX_THEME_FOUNDATION.md) owns the current project's visual choices. The patterns below are review prompts, not universal bans: use a pattern when the user's task or brand supports it and record the reason in the UX handoff. Screens should feel purpose-built for their users and tasks.
+Use this document when creating or changing product screens in `design/` or the application's UI. The project theme at `docs/UX_THEME_FOUNDATION.md` in the consuming repository owns the current project's visual choices. The patterns below are review prompts, not universal bans: use a pattern when the user's task or brand supports it and record the reason in the UX handoff. Screens should feel purpose-built for their users and tasks.
 
 ## Avoid these visual patterns
 

@@ -1,6 +1,6 @@
 # UX theme foundation
 
-This is the project-level visual contract for UI work. Configure it from the current project's PRD, brand assets, user research, platform, and accessibility needs before the first UI handoff. Until then, the theme is **unconfigured**; a previous project's colors, fonts, and screen layouts are examples, not defaults.
+Copy this template to `docs/UX_THEME_FOUNDATION.md` in the project and fill in its visual contract. Configure it from the current project's PRD, brand assets, user research, platform, and accessibility needs before the first UI handoff. Until then, the theme is **unconfigured**; a previous project's colors, fonts, and screen layouts are examples, not defaults.
 
 ## Decisions to record for this project
 

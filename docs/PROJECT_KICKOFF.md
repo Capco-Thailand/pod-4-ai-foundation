@@ -6,7 +6,13 @@ Use the decisions and references already confirmed for the work. Ask this questi
 
 > Are there any formats, standards, or examples we should follow?
 
-For work with a user interface or a visual deliverable, ask whether there is a design system, brand guideline, or visual reference to follow. Record the applicable references in the consuming project's requirements or UX documentation.
+### UX/UI references
+
+For work with a user interface or a visual deliverable, ask this question when the UX/UI references are still open.
+
+> For the UX/UI, are there user flows, screen references, a design system, or brand guidelines we should follow?
+
+Record the agreed references in the consuming project's requirements or UX documentation.
 
 ## Tech stack for a new application
 

@@ -12,6 +12,8 @@ Read the project root `AGENTS.md`, `docs/TICKETING.md`, and [shared ticket workf
 Resolve the feature ID to one current ticket. Inspect its linked Issue, ticket/UX handoff PR, implementation branch, and implementation PR. Apply the project's rules for inactive records. Resume the existing record when work has started. If the handoff is missing or awaiting merge, report the exact missing prerequisite and any existing PR URL. If a handoff is approved and merged but the Issue link is pending, follow the project's Issue creation and linking procedure.
 
 ## Plan and implement
+For the first application scaffold in a greenfield project, follow [Project kickoff](../../docs/PROJECT_KICKOFF.md) before selecting the tech stack or adding application dependencies.
+
 
 Check that the linked Issue is active and the ticket and reciprocal link are on the required branch. Read the full ticket, Issue, and referenced UX and architecture files. Run the project's ticket preflight before starting implementation. Report a failed gate and its cause.
 

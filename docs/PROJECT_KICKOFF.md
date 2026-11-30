@@ -1,6 +1,16 @@
 # Project kickoff
 
-For a new application, discuss the tech stack during initial project setup, before choosing technologies or creating the application scaffold. Use decisions the requester or project architecture has already confirmed. Ask about any choices that are still open.
+## References and standards
+
+Use the decisions and references already confirmed for the work. Ask this question when a missing reference affects the deliverable.
+
+> Are there any formats, standards, or examples we should follow?
+
+For work with a user interface or a visual deliverable, ask whether there is a design system, brand guideline, or visual reference to follow. Record the applicable references in the consuming project's requirements or UX documentation.
+
+## Tech stack for a new application
+
+For a new application, discuss the tech stack during initial project setup, before choosing technologies or creating the application scaffold. Ask about any tech stack choices that are still open.
 
 > Do you have a required tech stack or infrastructure constraints, or would you like a recommendation?
 
@@ -11,5 +21,5 @@ Cover the language and runtime, framework, data storage, and hosting constraints
 Add this instruction to the root `AGENTS.md` of each consuming project.
 
 ```markdown
-- At kickoff for a new application, follow [Project kickoff](foundation/docs/PROJECT_KICKOFF.md) to confirm and record the tech stack before scaffolding.
+- At kickoff, follow [Project kickoff](foundation/docs/PROJECT_KICKOFF.md) for relevant references and standards. For a new application, confirm and record the tech stack before scaffolding.
 ```

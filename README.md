@@ -2,9 +2,9 @@
 
 Shared UX, testing, and ticket standards for POD 4 projects. Each project pins the foundation version through a Git submodule.
 
-## Start a new application
+## Project kickoff
 
-Follow [Project kickoff](docs/PROJECT_KICKOFF.md) during initial setup. Add its kickoff instruction to the consuming project's `AGENTS.md`.
+Follow the [shared kickoff guide](docs/PROJECT_KICKOFF.md) when starting work. Add its kickoff instruction to the consuming project's `AGENTS.md`.
 
 ## Add to a project
 

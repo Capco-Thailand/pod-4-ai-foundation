@@ -17,7 +17,14 @@ For the first application scaffold in a greenfield project, follow [Project kick
 
 Check that the linked Issue is active and the ticket and reciprocal link are on the required branch. Read the full ticket, Issue, and referenced UX and architecture files. Run the project's ticket preflight before starting implementation. Report a failed gate and its cause.
 
-Create or reuse the branch specified by the project. Put the draft plan in the project's plan directory using the installed `bmad-build` plan template. Review any generated draft against the ticket before using it. Invoke `bmad-build` with the completed plan and linked ticket. Use the project testing guide for commands and the [shared testing standard](../../docs/TESTING_STANDARD.md) for criterion coverage and evidence.
+Create or reuse the branch specified by the project. Put the draft plan in the project's plan directory using the installed `bmad-build` plan template. Review any generated draft against the ticket before using it. Use the project testing guide for commands and the [shared testing standard](../../docs/TESTING_STANDARD.md#test-driven-development) for criterion coverage and evidence.
+
+For each behavior-changing slice, include the acceptance criterion, focused test name, test command, and expected Red failure in the implementation plan. Put these steps in the plan's execution tasks for the implementer and any delegate.
+
+1. Write and run the focused test. Record the observed Red result in the plan before changing the behavior. The failure must show that the behavior is missing or incorrect. Fix setup errors and rerun. If the test passes on the first run, verify that the criterion is already met or refine the test before changing the behavior.
+2. Implement the smallest behavior change that makes the test pass. Rerun the same test and record Green before moving to the next slice.
+
+Invoke `bmad-build` with the completed plan and linked ticket.
 
 ## Verify and publish
 

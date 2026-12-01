@@ -20,7 +20,13 @@ const processStub = { env: { TICKET_DIRECTORY: 'docs/tickets', PLAN_DIRECTORY: '
 const maintainer = { login: 'reviewer', type: 'User' };
 const approval = { user: maintainer, commit_id: 'head-sha', state: 'APPROVED' };
 
-function scenario({ risk = 'Low', reviews = [], type = 'implementation', paths = [plan, 'src/app.js'], draft = false }) {
+function scenario({
+  acceptedTicket = '**Severity:** Low\r\n',
+  reviews = [],
+  type = 'implementation',
+  paths = [plan, 'src/app.js'],
+  draft = false,
+}) {
   const statuses = [];
   const merges = [];
   const reads = [];
@@ -41,7 +47,7 @@ function scenario({ risk = 'Low', reviews = [], type = 'implementation', paths =
       repos: {
         getContent: async ({ path, ref }) => {
           reads.push([path, ref]);
-          const content = path === plan ? '**Ticket:** ' + ticket + '\r\n' : '**Risk:** ' + risk + '\r\n';
+          const content = path === plan ? '**Ticket:** ' + ticket + '\r\n' : acceptedTicket;
           return { data: { type: 'file', encoding: 'base64', content: Buffer.from(content).toString('base64') } };
         },
         getCollaboratorPermissionLevel: async ({ username }) =>
@@ -72,8 +78,8 @@ test('all requirement changes need current human approval and never request auto
 });
 
 test('Low and Medium implementation PRs use the accepted ticket and request auto-merge for the current head', async () => {
-  for (const risk of ['Low', 'Medium — scoped rollout']) {
-    const result = scenario({ risk });
+  for (const acceptedTicket of ['**Severity:** Low\r\n', '## Severity\r\n\r\nMedium — scoped rollout\r\n']) {
+    const result = scenario({ acceptedTicket });
     await result.run();
     assert.deepEqual(result.reads, [[plan, 'head-sha'], [ticket, 'base-sha']]);
     assert.deepEqual(result.statuses, ['pending', 'success']);
@@ -87,24 +93,35 @@ test('Low and Medium implementation PRs use the accepted ticket and request auto
   assert.equal(draft.merges.length, 0);
 });
 
-test('High implementation PRs require approval at the current commit', async () => {
+test('High and Critical severity require approval at the current commit', async () => {
   for (const reviews of [[], [{ ...approval, commit_id: 'old-sha' }],
     [{ ...approval, user: { login: 'app[bot]', type: 'Bot' } }], [approval, { ...approval, state: 'DISMISSED' }]]) {
-    const result = scenario({ risk: 'High', reviews });
+    const result = scenario({ acceptedTicket: '**Severity:** High', reviews });
     await result.run();
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);
   }
 
-  const approved = scenario({ risk: 'High', reviews: [approval] });
+  const critical = '### Severity\n\nCritical — service unavailable\n';
+  const unapproved = scenario({ acceptedTicket: critical });
+  await unapproved.run();
+  assert.deepEqual(unapproved.statuses, ['pending', 'failure']);
+  assert.equal(unapproved.merges.length, 0);
+
+  const approved = scenario({ acceptedTicket: critical, reviews: [approval] });
   await approved.run();
   assert.deepEqual(approved.statuses, ['pending', 'success']);
   assert.equal(approved.merges.length, 0);
 });
 
-test('invalid risk and missing plan block the policy and leave auto-merge disabled', async () => {
-  for (const result of [scenario({ risk: 'Critical' }), scenario({ risk: 'Unknown' }), scenario({ paths: ['src/app.js'] })]) {
-    await assert.rejects(result.run(), /Risk field|implementation plan/);
+test('missing, unknown, or ambiguous severity and missing plans block auto-merge', async () => {
+  for (const result of [
+    scenario({ acceptedTicket: '**Risk:** Low' }),
+    scenario({ acceptedTicket: '**Severity:** Unknown' }),
+    scenario({ acceptedTicket: '**Severity:** Low\n\n## Severity\n\nHigh\n' }),
+    scenario({ paths: ['src/app.js'] }),
+  ]) {
+    await assert.rejects(result.run(), /Severity value|implementation plan/);
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);
   }

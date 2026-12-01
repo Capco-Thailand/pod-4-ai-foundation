@@ -107,13 +107,14 @@ jobs:
                   throw new Error('The plan must link one accepted ticket via its **Ticket:** line.');
                 }
                 const accepted = await readMarkdown(ticket, pr.base.sha);
-                const fields = [...accepted.matchAll(/^(?:\*\*Severity:\*\*[ \t]*([^\r\n]*)|#{2,6}[ \t]+Severity[ \t]*\r?\n(?:[ \t]*\r?\n)*([^\r\n]*))/gim)];
-                const value = fields[0]?.[1] ?? fields[0]?.[2];
-                const severity = value?.trim().match(/^([a-z]+)(?:[ \t]+[-–—].*)?$/i)?.[1].toLowerCase();
-                if (fields.length !== 1 || !['low', 'medium', 'high', 'critical'].includes(severity)) {
-                  throw new Error('The accepted ticket needs one valid Severity value.');
+                const fields = [...accepted.matchAll(/^(?:\*\*(Risk|Severity):\*\*[ \t]*([^\r\n]*)|#{2,6}[ \t]+Severity[ \t]*\r?\n(?:[ \t]*\r?\n)*([^\r\n]*))/gim)];
+                const [, field, inline, section] = fields[0] ?? [];
+                const value = (inline ?? section)?.trim().match(/^([a-z]+)(?:[ \t]+[-–—].*)?$/i)?.[1].toLowerCase();
+                const criticalSeverity = value === 'critical' && field?.toLowerCase() !== 'risk';
+                if (fields.length !== 1 || (!criticalSeverity && !['low', 'medium', 'high'].includes(value))) {
+                  throw new Error('The accepted ticket needs one valid Risk or Severity value.');
                 }
-                needsReview = severity === 'high' || severity === 'critical';
+                needsReview = value === 'high' || criticalSeverity;
               }
 
               if (needsReview && !await approved()) {

@@ -21,7 +21,7 @@ const maintainer = { login: 'reviewer', type: 'User' };
 const approval = { user: maintainer, commit_id: 'head-sha', state: 'APPROVED' };
 
 function scenario({
-  acceptedTicket = '**Severity:** Low\r\n',
+  acceptedTicket = '**Risk:** Low\r\n',
   reviews = [],
   type = 'implementation',
   paths = [plan, 'src/app.js'],
@@ -78,7 +78,7 @@ test('all requirement changes need current human approval and never request auto
 });
 
 test('Low and Medium implementation PRs use the accepted ticket and request auto-merge for the current head', async () => {
-  for (const acceptedTicket of ['**Severity:** Low\r\n', '## Severity\r\n\r\nMedium — scoped rollout\r\n']) {
+  for (const acceptedTicket of ['**Risk:** Low\r\n', '## Severity\r\n\r\nMedium — scoped rollout\r\n']) {
     const result = scenario({ acceptedTicket });
     await result.run();
     assert.deepEqual(result.reads, [[plan, 'head-sha'], [ticket, 'base-sha']]);
@@ -93,10 +93,10 @@ test('Low and Medium implementation PRs use the accepted ticket and request auto
   assert.equal(draft.merges.length, 0);
 });
 
-test('High and Critical severity require approval at the current commit', async () => {
+test('High risk and Critical bug severity require approval at the current commit', async () => {
   for (const reviews of [[], [{ ...approval, commit_id: 'old-sha' }],
     [{ ...approval, user: { login: 'app[bot]', type: 'Bot' } }], [approval, { ...approval, state: 'DISMISSED' }]]) {
-    const result = scenario({ acceptedTicket: '**Severity:** High', reviews });
+    const result = scenario({ acceptedTicket: '**Risk:** High', reviews });
     await result.run();
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);
@@ -114,14 +114,15 @@ test('High and Critical severity require approval at the current commit', async 
   assert.equal(approved.merges.length, 0);
 });
 
-test('missing, unknown, or ambiguous severity and missing plans block auto-merge', async () => {
+test('missing, invalid, or ambiguous classifications and missing plans block auto-merge', async () => {
   for (const result of [
-    scenario({ acceptedTicket: '**Risk:** Low' }),
+    scenario({ acceptedTicket: '**Title:** No classification' }),
+    scenario({ acceptedTicket: '**Risk:** Critical' }),
     scenario({ acceptedTicket: '**Severity:** Unknown' }),
-    scenario({ acceptedTicket: '**Severity:** Low\n\n## Severity\n\nHigh\n' }),
+    scenario({ acceptedTicket: '**Risk:** Low\n\n## Severity\n\nHigh\n' }),
     scenario({ paths: ['src/app.js'] }),
   ]) {
-    await assert.rejects(result.run(), /Severity value|implementation plan/);
+    await assert.rejects(result.run(), /Risk or Severity value|implementation plan/);
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);
   }

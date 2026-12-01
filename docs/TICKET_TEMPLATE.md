@@ -9,7 +9,7 @@ Follow the [shared ticket workflow](TICKETING.md) and the project's `docs/TICKET
 **GitHub Issue:** Pending ticket/UX PR merge
 **Feature ID:** [Project feature ID]
 **Product context:** [Link to the PRD relative to the ticket's final location]
-**Severity:** [Low / Medium / High / Critical — reason]
+**Risk:** [Low / Medium / High — reason]
 **State:** Backlog draft
 
 ### Summary and objective
@@ -122,8 +122,6 @@ Actual: [Observed behavior.]
 ### Parent Issue
 
 [#123 or full Issue URL. Add this as a native sub-issue where available.]
-
-**Severity:** [Low / Medium / High / Critical — reason]
 
 ### Objective
 

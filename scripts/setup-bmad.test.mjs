@@ -21,11 +21,44 @@ function createProject(t) {
   return root;
 }
 
-function install(root) {
-  return spawnSync(process.execPath, ['foundation/scripts/setup-bmad.mjs'], {
+function install(root, args = [], nodeOptions = []) {
+  return spawnSync(process.execPath, [...nodeOptions, 'foundation/scripts/setup-bmad.mjs', ...args], {
     cwd: root,
     encoding: 'utf8',
   });
+}
+
+function mockGitHub(root, initialSettings) {
+  const statePath = join(root, 'github-settings.json');
+  const logPath = join(root, 'github-calls.jsonl');
+  const mockPath = join(root, 'mock-github.cjs');
+  writeFileSync(logPath, '');
+  writeFileSync(statePath, JSON.stringify({ full_name: 'team/project', ...initialSettings }));
+  writeFileSync(mockPath, `
+    const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+    const childProcess = require('node:child_process');
+    const original = childProcess.execFileSync;
+    childProcess.execFileSync = (command, args, options) => {
+      if (command !== 'gh') return original(command, args, options);
+      appendFileSync(${JSON.stringify(logPath)}, JSON.stringify(args) + '\\n');
+      const state = JSON.parse(readFileSync(${JSON.stringify(statePath)}, 'utf8'));
+      if (args.includes('PATCH')) {
+        if (state.denyUpdate) {
+          throw Object.assign(new Error('Forbidden'), { stderr: 'gh: Resource not accessible (HTTP 403)' });
+        }
+        for (const setting of ['allow_auto_merge', 'allow_squash_merge']) {
+          if (args.includes(setting + '=true')) state[setting] = true;
+        }
+        writeFileSync(${JSON.stringify(statePath)}, JSON.stringify(state));
+      }
+      return JSON.stringify(state);
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  return {
+    nodeOptions: ['--require', mockPath],
+    calls: () => readFileSync(logPath, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)),
+  };
 }
 
 test('installs overrides and a pinned policy caller, keeps an existing guide, and can run again', (t) => {
@@ -75,4 +108,39 @@ test('reports a conflicting override before installing any other files', (t) => 
   assert.ok(!existsSync(join(root, '_bmad/custom/bmad-build.toml')));
   assert.ok(!existsSync(join(root, 'docs')));
   assert.ok(!existsSync(join(root, '.github')));
+});
+
+test('configures and verifies only the requested repository merge settings', (t) => {
+  const root = createProject(t);
+  const github = mockGitHub(root, { allow_auto_merge: false, allow_squash_merge: false });
+  const args = ['--configure-github', 'team/project'];
+
+  assert.equal(install(root, [], github.nodeOptions).status, 0);
+  assert.deepEqual(github.calls(), []);
+
+  const configured = install(root, args, github.nodeOptions);
+  assert.equal(configured.status, 0, configured.stderr);
+  assert.match(configured.stdout, /Verified auto-merge and squash merging in team\/project/);
+  const command = ['api', '--hostname', 'github.com', '--method'];
+  const get = [...command, 'GET', 'repos/team/project'];
+  assert.deepEqual(github.calls(), [
+    get,
+    [...command, 'PATCH', 'repos/team/project', '--field', 'allow_auto_merge=true', '--field', 'allow_squash_merge=true'],
+    get,
+  ]);
+
+  assert.equal(install(root, args, github.nodeOptions).status, 0);
+  assert.deepEqual(github.calls().slice(3), [get]);
+});
+
+test('reports the administrator handoff when GitHub denies the update', (t) => {
+  const root = createProject(t);
+  const github = mockGitHub(root, { allow_auto_merge: false, allow_squash_merge: true, denyUpdate: true });
+  const setup = install(root, ['--configure-github', 'team/project'], github.nodeOptions);
+
+  assert.equal(setup.status, 1);
+  assert.match(setup.stderr, /HTTP 403/);
+  assert.match(setup.stderr, /GitHub setup pending for team\/project/);
+  assert.ok(existsSync(join(root, '.github/workflows/pod4-ticket-policy.yml')));
+  assert.deepEqual(github.calls()[1].slice(5), ['repos/team/project', '--field', 'allow_auto_merge=true']);
 });

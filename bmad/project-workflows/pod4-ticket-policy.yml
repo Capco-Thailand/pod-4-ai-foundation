@@ -1,0 +1,22 @@
+name: POD 4 ticket policy
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, dismissed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  ticket-policy:
+    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.body == '/pod4-ticket-policy')
+    uses: Capco-Thailand/pod-4-ai-foundation/.github/workflows/ticket-review-policy.yml@FOUNDATION_COMMIT
+    with:
+      ticket-directory: ${{ vars.POD4_TICKET_DIRECTORY || 'docs/tickets' }}
+      plan-directory: ${{ vars.POD4_PLAN_DIRECTORY || 'docs/implementation-plan' }}

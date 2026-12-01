@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,6 +15,9 @@ function createProject(t) {
     cpSync(new URL(`../${relativePath}`, import.meta.url), destination, { recursive: true });
   }
 
+  const git = (...args) => execFileSync('git', ['-C', join(root, 'foundation'), ...args], { encoding: 'utf8' }).trim();
+  git('init', '--quiet');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '--quiet', '-m', 'Foundation fixture');
   return root;
 }
 
@@ -25,7 +28,7 @@ function install(root) {
   });
 }
 
-test('installs all three overrides, keeps an existing project guide, and can run again', (t) => {
+test('installs overrides and a pinned policy caller, keeps an existing guide, and can run again', (t) => {
   const root = createProject(t);
   const ticketGuide = join(root, 'docs/TICKETING.md');
   mkdirSync(dirname(ticketGuide));
@@ -42,10 +45,19 @@ test('installs all three overrides, keeps an existing project guide, and can run
   assert.ok(existsSync(join(root, 'docs/UX_THEME_FOUNDATION.md')));
   assert.ok(existsSync(join(root, 'docs/TESTING_STANDARD.md')));
   assert.equal(readFileSync(ticketGuide, 'utf8'), '# Existing project rules\n');
+  const caller = join(root, '.github/workflows/pod4-ticket-policy.yml');
+  const revision = execFileSync('git', ['-C', join(root, 'foundation'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  assert.ok(readFileSync(caller, 'utf8').includes(`ticket-review-policy.yml@${revision}`));
 
   const repeat = install(root);
   assert.equal(repeat.status, 0, repeat.stderr);
   assert.doesNotMatch(repeat.stdout, /Created/);
+
+  writeFileSync(caller, '# Existing project workflow\n');
+  const customized = install(root);
+  assert.equal(customized.status, 0, customized.stderr);
+  assert.match(customized.stderr, /Kept .+pod4-ticket-policy.yml/);
+  assert.equal(readFileSync(caller, 'utf8'), '# Existing project workflow\n');
 });
 
 test('reports a conflicting override before installing any other files', (t) => {
@@ -61,4 +73,5 @@ test('reports a conflicting override before installing any other files', (t) => 
   assert.ok(!existsSync(join(root, '_bmad/custom/bmad-ux.toml')));
   assert.ok(!existsSync(join(root, '_bmad/custom/bmad-build.toml')));
   assert.ok(!existsSync(join(root, 'docs')));
+  assert.ok(!existsSync(join(root, '.github')));
 });

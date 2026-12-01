@@ -23,6 +23,8 @@ Create or reuse the branch specified by the project. Put the draft plan in the p
 
 For each behavior-changing slice, include the acceptance criterion, focused test name, test command, and expected Red failure in the implementation plan. Put these steps in the plan's execution tasks for the implementer and any delegate.
 
+Add a `**Ticket:** <path>` line to the plan with the path to the accepted ticket. Apply the [shared plan review rules](../../docs/TICKETING.md#risk-and-human-review) before writing tests or changing application code. For High or higher risk, share the draft, wait for human approval, and record the reviewer and approved revision in the plan or linked Issue.
+
 1. Write and run the focused test. Record the observed Red result in the plan before changing the behavior. The failure must show that the behavior is missing or incorrect. Fix setup errors and rerun. If the test passes on the first run, verify that the criterion is already met or refine the test before changing the behavior.
 2. Implement the smallest behavior change that makes the test pass. Rerun the same test and record Green before moving to the next slice.
 
@@ -31,5 +33,7 @@ Invoke `bmad-build` with the completed plan and linked ticket.
 ## Verify and publish
 
 Run the checks required by the project. For UI work, record the browser E2E report location, verified acceptance criteria, and uncovered criteria. Update affected requirements and documentation with the code. Inspect the full diff, then open or update the implementation PR with its ticket and Issue links and verification results. Use the project's PR template and merge rules.
+
+Apply the [shared implementation PR review rules](../../docs/TICKETING.md#risk-and-human-review) to the ticket's accepted risk.
 
 Verify the PR URL, check status, and merge state. After merge, verify that the linked Issue reflects the result according to the project's automation or manual procedure. Report any blocked check or handoff action with its evidence.

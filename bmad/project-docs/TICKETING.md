@@ -6,9 +6,10 @@ Follow the [shared ticket workflow](../foundation/docs/TICKETING.md) and [ticket
 | --- | --- |
 | Feature ID and local backlog and ticket paths | Set the prefix, paths, and naming convention. |
 | GitHub repository, labels, and inactive records | Set the repository, labels, and how to identify inactive tickets. |
-| Ticket/UX pull request | Set the base branch, PR template and review rules. |
+| Ticket/UX pull request | Set the base branch and PR template. Follow the shared review rules. |
 | Issue creation and synchronization | Record the automation status and the approved manual commands when needed. |
 | Implementation preflight | Record the command and branch exceptions if applicable. |
+| Implementation checks and plan approval | Record required checks and where reviewers record plan approval. |
 
 ## Ticket creation flow
 

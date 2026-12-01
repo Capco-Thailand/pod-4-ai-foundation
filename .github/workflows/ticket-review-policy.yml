@@ -1,0 +1,133 @@
+name: Shared ticket review policy
+
+on:
+  workflow_call:
+    inputs:
+      ticket-directory:
+        required: true
+        type: string
+      plan-directory:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: pod4-ticket-policy-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  ticket-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate ticket and reviews
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          TICKET_DIRECTORY: ${{ inputs.ticket-directory }}
+          PLAN_DIRECTORY: ${{ inputs.plan-directory }}
+          GH_TOKEN: ${{ github.token }}
+        with:
+          script: |
+            const { execFileSync } = require('node:child_process');
+            const repo = context.repo;
+            const pull_number = context.issue.number;
+            const params = { ...repo, pull_number };
+            const { pulls, repos } = github.rest;
+            const maintainers = new Map();
+
+            async function canReview(user) {
+              if (user?.type !== 'User') return false;
+              if (!maintainers.has(user.login)) {
+                const permission = await repos.getCollaboratorPermissionLevel({ ...repo, username: user.login });
+                maintainers.set(user.login, ['write', 'maintain', 'admin'].includes(permission.data.permission));
+              }
+              return maintainers.get(user.login);
+            }
+
+            if (context.eventName === 'issue_comment' && !await canReview(context.payload.comment.user)) return;
+
+            const { data: pr } = await pulls.get(params);
+            if (pr.state !== 'open' || pr.base.ref !== context.payload.repository.default_branch) return;
+
+            const status = (state, description) => repos.createCommitStatus({
+              ...repo, sha: pr.head.sha, state, description, context: 'POD 4 / Ticket review policy',
+            });
+
+            const inDirectory = (path, directory) => path?.startsWith(directory.replace(/\/+$/, '') + '/');
+            const changedIn = (file, directory) =>
+              inDirectory(file.filename, directory) || inDirectory(file.previous_filename, directory);
+
+            async function readMarkdown(path, ref) {
+              const { data } = await repos.getContent({ ...repo, path, ref });
+              if (data.type !== 'file' || data.encoding !== 'base64') {
+                throw new Error('Expected a Markdown file available through the GitHub contents API.');
+              }
+              return Buffer.from(data.content, 'base64').toString('utf8');
+            }
+
+            async function approved() {
+              const reviews = await github.paginate(pulls.listReviews, params);
+              const latest = new Map();
+              for (const review of reviews) {
+                if (['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)) {
+                  latest.set(review.user?.login, review);
+                }
+              }
+              let hasApproval = false;
+              for (const review of latest.values()) {
+                if (review.user?.login === pr.user.login || !await canReview(review.user)) continue;
+                if (review.state === 'CHANGES_REQUESTED') return false;
+                if (review.state === 'APPROVED' && review.commit_id === pr.head.sha) hasApproval = true;
+              }
+              return hasApproval;
+            }
+
+            await status('pending', 'Checking the current ticket and pull request.');
+            try {
+              const files = await github.paginate(pulls.listFiles, params);
+              if (files.length !== pr.changed_files) throw new Error('GitHub did not return the full list of changed files.');
+              const ticketDirectory = process.env.TICKET_DIRECTORY;
+              const plans = files.filter((file) => file.status !== 'removed' &&
+                inDirectory(file.filename, process.env.PLAN_DIRECTORY) && file.filename.endsWith('.md'));
+              const requirements = /^Type:[ \t]*ticket\/UX[ \t]*$/im.test(pr.body ?? '') ||
+                files.some((file) => changedIn(file, ticketDirectory));
+              const implementation = /^Type:[ \t]*implementation[ \t]*$/im.test(pr.body ?? '') || plans.length > 0;
+
+              let needsReview = requirements;
+              if (implementation && !requirements) {
+                if (plans.length !== 1) throw new Error('Include one Markdown implementation plan.');
+                const plan = await readMarkdown(plans[0].filename, pr.head.sha);
+                const tickets = [...plan.matchAll(/^\*\*Ticket:\*\*[ \t]+([^ \t\r\n]+)[ \t]*$/gm)];
+                const ticket = tickets[0]?.[1];
+                if (tickets.length !== 1 || !inDirectory(ticket, ticketDirectory) ||
+                    !/^[\w./-]+\.md$/.test(ticket) || ticket.split('/').some((part) => !part || part === '.' || part === '..')) {
+                  throw new Error('The plan must link one accepted ticket via its **Ticket:** line.');
+                }
+                const accepted = await readMarkdown(ticket, pr.base.sha);
+                const fields = [...accepted.matchAll(/^\*\*Risk:\*\*[ \t]+([a-z]+)(?=[ \t]*$|[ \t]+[-–—])[^\r\n]*$/gim)];
+                const risk = fields[0]?.[1].toLowerCase();
+                if (fields.length !== 1 || !['low', 'medium', 'high', 'critical'].includes(risk)) {
+                  throw new Error('The accepted ticket needs one valid Risk field.');
+                }
+                needsReview = risk === 'high' || risk === 'critical';
+              }
+
+              if (needsReview && !await approved()) {
+                await status('failure', 'A human maintainer must approve the current changes.');
+                return;
+              }
+
+              if (implementation && !needsReview && !pr.draft && pr.head.repo?.full_name === pr.base.repo.full_name && !pr.auto_merge) {
+                execFileSync('gh', [
+                  'pr', 'merge', String(pull_number), '--repo', repo.owner + '/' + repo.repo,
+                  '--auto', '--squash', '--match-head-commit', pr.head.sha,
+                ], { stdio: 'inherit' });
+              }
+              await status('success', needsReview ? 'Human approval verified.' : 'Ticket review policy satisfied.');
+            } catch (error) {
+              await status('failure', 'Ticket review policy could not be verified. See the workflow log.');
+              throw error;
+            }

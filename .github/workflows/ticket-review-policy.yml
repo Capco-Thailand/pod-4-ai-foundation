@@ -147,7 +147,8 @@ jobs:
                 }
               }
 
-              if (implementation && !pr.draft && pr.head.repo?.full_name === pr.base.repo.full_name && !pr.auto_merge) {
+              const scheduled = /^pod4\/issue-[1-9]\d*$/.test(pr.head.ref);
+              if (implementation && !scheduled && !pr.draft && pr.head.repo?.full_name === pr.base.repo.full_name && !pr.auto_merge) {
                 execFileSync('gh', [
                   'pr', 'merge', String(pull_number), '--repo', repo.owner + '/' + repo.repo,
                   '--auto', '--squash', '--match-head-commit', pr.head.sha,

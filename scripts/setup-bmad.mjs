@@ -8,6 +8,7 @@ const overrides = [
   ['foundation/bmad/custom/bmad-agent-po.toml', '_bmad/custom/bmad-agent-po.toml'],
   ['foundation/bmad/custom/bmad-build.toml', '_bmad/custom/bmad-build.toml'],
 ];
+const unattendedOverride = ['foundation/bmad/custom/bmad-build-auto.toml', '_bmad/custom/bmad-build-auto.toml'];
 
 const projectGuides = [
   ['foundation/bmad/project-docs/TESTING_STANDARD.md', 'docs/TESTING_STANDARD.md'],
@@ -52,15 +53,18 @@ function setup() {
     return 1;
   }
 
-  const [option, repository, ...extra] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const unattended = args[0] === '--unattended';
+  const [option, repository, ...extra] = unattended ? args.slice(1) : args;
   if (option !== undefined && (option !== '--configure-github' || extra.length ||
       !/^[a-z\d]+(?:-[a-z\d]+)*\/[a-z\d_.-]+$/i.test(repository ?? '') ||
       ['.', '..'].includes(repository.split('/')[1]))) {
-    console.error('Usage: node foundation/scripts/setup-bmad.mjs [--configure-github OWNER/REPO]');
+    console.error('Usage: node foundation/scripts/setup-bmad.mjs [--unattended] [--configure-github OWNER/REPO]');
     return 1;
   }
 
-  const conflicts = overrides.filter(
+  const selectedOverrides = unattended ? [...overrides, unattendedOverride] : overrides;
+  const conflicts = selectedOverrides.filter(
     ([source, destination]) => existsSync(destination)
       && !readFileSync(destination).equals(readFileSync(source)),
   );
@@ -73,7 +77,7 @@ function setup() {
   }
 
   const caller = ticketPolicyCaller();
-  for (const [source, destination] of [...overrides, ...projectGuides]) {
+  for (const [source, destination] of [...selectedOverrides, ...projectGuides]) {
     if (existsSync(destination)) {
       console.log(`Kept ${destination}`);
       continue;

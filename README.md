@@ -53,3 +53,32 @@ The script installs the three team overrides in `_bmad/custom/` and creates `doc
 To configure merge settings during setup, run `node foundation/scripts/setup-bmad.mjs --configure-github OWNER/REPO` with an authenticated GitHub CLI session that can update the project repository. Follow the [GitHub ticket policy setup](docs/TICKETING.md#github-setup) for workflow access and required checks before publishing tickets.
 
 Setup keeps existing project guides and identical overrides. If an override differs, it prints a comparison command for each conflict and exits before writing any files. Review those differences before adopting the shared override. Keep project-specific instructions in the project guides or follow the upstream customization mechanism for additional rules.
+
+## GitHub issue scheduler
+
+Run a single GitHub dry run or start the foreground scheduler from the Foundation checkout or a consuming project. [GitHub issue scheduler guide](docs/GITHUB_ISSUE_SCHEDULER.md)
+
+Run `npm start` to continuously assess tickets and launch eligible builds in Codex. Use `npm run build:issues` for one build pass or `npm run schedule:dry-run` for continuous assessment only. Build output stays in local checkouts under `.pod4-builds/`.
+
+### GitHub issue types and risk
+
+Use the project's story or bug label. The scheduler reads the classification from the accepted Markdown ticket on the default branch.
+
+| Issue type | Default labels | Markdown ticket field |
+| --- | --- | --- |
+| Story | `story` or `type:story` | `Risk` |
+| Bug | `bug` or `type:bug` | `Severity` |
+
+- Set **Status** to `Not Started` under **Progress & Handover**. The scheduler skips issues whose handover shows `In Progress`, `Blocked`, `In Review`, or `Done`, and issues linked to an open PR.
+- Low or medium is eligible when the accepted ticket links back to the issue and no high-risk rule applies. High risk, critical bug severity, and missing or conflicting classifications require human review. PR risk is assessed separately.
+- The dry run reports decisions locally. Build mode uses the same classification before launching Codex. PR publishing and automatic merging remain pending.
+
+### Example story issue
+
+Apply the project’s story label, such as `story`, and set the handover status to `Not Started`. Add this line to the GitHub issue body.
+
+```markdown
+**Ticket:** docs/tickets/fr-01.md
+```
+
+In `docs/tickets/fr-01.md`, set `**Risk:** Medium` and link back to the GitHub issue. Use the shared template for requirements and acceptance criteria. [Ticket template](docs/TICKET_TEMPLATE.md) · [Shared ticket workflow](docs/TICKETING.md)

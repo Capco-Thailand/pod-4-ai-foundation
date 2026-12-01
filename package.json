@@ -1,0 +1,15 @@
+{
+  "name": "pod-4-ai-foundation",
+  "version": "0.0.0",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --schedule --build",
+    "dry-run": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs",
+    "schedule:dry-run": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --schedule",
+    "build:issues": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --build",
+    "schedule:builds": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --schedule --build"
+  }
+}

@@ -38,6 +38,7 @@ function scenario({
   reviewedPlan = approvedPlan,
   approvalComment = planComment,
   comparison = 'ahead',
+  headRef = 'feature/fr-01',
 }) {
   const statuses = [];
   const merges = [];
@@ -46,7 +47,7 @@ function scenario({
     changed_files: paths.length, state: 'open', body: 'Type: ' + type, draft, auto_merge: autoMerge,
     user: { login: 'author' },
     base: { ref: 'main', sha: 'base-sha', repo: { full_name } },
-    head: { sha: 'head-sha', repo: { full_name } },
+    head: { ref: headRef, sha: 'head-sha', repo: { full_name } },
   };
   const github = {
     paginate: (method, params) => method(params),
@@ -119,6 +120,22 @@ test('Low and Medium implementation PRs use the accepted ticket and request auto
   const draft = scenario({ draft: true });
   await draft.run();
   assert.equal(draft.merges.length, 0);
+});
+
+test('scheduled implementation branches check the policy without requesting auto-merge', async () => {
+  const headRef = 'pod4/issue-42';
+  const planText = approvedPlan + '**Plan approval:** ' + planApprovalUrl + '\n';
+  for (const options of [{}, { acceptedTicket: '**Risk:** High', planText }]) {
+    const result = scenario({ headRef, ...options });
+    await result.run();
+    assert.deepEqual(result.statuses, ['pending', 'success']);
+    assert.equal(result.merges.length, 0);
+  }
+
+  const unapproved = scenario({ headRef, acceptedTicket: '**Risk:** High' });
+  await unapproved.run();
+  assert.deepEqual(unapproved.statuses, ['pending', 'failure']);
+  assert.equal(unapproved.merges.length, 0);
 });
 
 test('High risk and Critical bug severity use plan approval to enable auto-merge', async () => {

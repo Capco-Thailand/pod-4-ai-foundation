@@ -32,5 +32,6 @@ Add these instructions to the root `AGENTS.md` of each consuming project. Use th
 
 ```markdown
 - At kickoff, follow [Project kickoff](foundation/docs/PROJECT_KICKOFF.md) for relevant references and standards. For a new application, confirm and record the tech stack before scaffolding.
+- Before planning or implementing engineering work, read the [shared engineering guardrails](foundation/docs/ENGINEERING_GUARDRAILS.md).
 - Before planning or making code changes, read the [project coding standard](docs/CODING_STANDARD.md).
 ```

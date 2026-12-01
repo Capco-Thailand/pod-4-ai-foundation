@@ -77,6 +77,38 @@ test('all requirement changes need current human approval and never request auto
   assert.equal(approved.merges.length, 0);
 });
 
+test('ticket/UX accepts a current human approval without write access', async () => {
+  const visitor = { user: { login: 'visitor', type: 'User' }, state: 'APPROVED', commit_id: 'head-sha' };
+  const accepted = scenario({ paths: [ticket], type: 'ticket/UX', reviews: [visitor] });
+  await accepted.run();
+  assert.deepEqual(accepted.statuses, ['pending', 'success']);
+  assert.equal(accepted.merges.length, 0);
+
+  for (const reviews of [
+    [{ ...visitor, commit_id: 'old-sha' }],
+    [{ ...visitor, user: { login: 'author', type: 'User' } }],
+    [{ ...visitor, user: { login: 'app[bot]', type: 'Bot' } }],
+    [visitor, { ...visitor, state: 'DISMISSED' }],
+    [visitor, { ...approval, state: 'CHANGES_REQUESTED' }],
+  ]) {
+    const rejected = scenario({ paths: [ticket], type: 'ticket/UX', reviews });
+    await rejected.run();
+    assert.deepEqual(rejected.statuses, ['pending', 'failure']);
+    assert.equal(rejected.merges.length, 0);
+  }
+
+  for (const options of [
+    { paths: [ticket], type: 'implementation' },
+    { paths: [plan, ticket], type: 'ticket/UX' },
+    { acceptedTicket: '**Risk:** High' },
+  ]) {
+    const rejected = scenario({ ...options, reviews: [visitor] });
+    await rejected.run();
+    assert.deepEqual(rejected.statuses, ['pending', 'failure']);
+    assert.equal(rejected.merges.length, 0);
+  }
+});
+
 test('Low and Medium implementation PRs use the accepted ticket and request auto-merge for the current head', async () => {
   for (const acceptedTicket of ['**Risk:** Low\r\n', '## Severity\r\n\r\nMedium — scoped rollout\r\n']) {
     const result = scenario({ acceptedTicket });

@@ -68,7 +68,7 @@ jobs:
               return Buffer.from(data.content, 'base64').toString('utf8');
             }
 
-            async function approved() {
+            async function approved(allowAnyHumanReviewer) {
               const reviews = await github.paginate(pulls.listReviews, params);
               const latest = new Map();
               for (const review of reviews) {
@@ -78,9 +78,13 @@ jobs:
               }
               let hasApproval = false;
               for (const review of latest.values()) {
-                if (review.user?.login === pr.user.login || !await canReview(review.user)) continue;
-                if (review.state === 'CHANGES_REQUESTED') return false;
-                if (review.state === 'APPROVED' && review.commit_id === pr.head.sha) hasApproval = true;
+                const user = review.user;
+                if (user?.type !== 'User' || !user.login || user.login === pr.user.login) continue;
+                if (review.state === 'CHANGES_REQUESTED' && await canReview(user)) return false;
+                if (review.state === 'APPROVED' && review.commit_id === pr.head.sha &&
+                  (allowAnyHumanReviewer || await canReview(user))) {
+                  hasApproval = true;
+                }
               }
               return hasApproval;
             }
@@ -92,9 +96,10 @@ jobs:
               const ticketDirectory = process.env.TICKET_DIRECTORY;
               const plans = files.filter((file) => file.status !== 'removed' &&
                 inDirectory(file.filename, process.env.PLAN_DIRECTORY) && file.filename.endsWith('.md'));
-              const requirements = /^Type:[ \t]*ticket\/UX[ \t]*$/im.test(pr.body ?? '') ||
-                files.some((file) => changedIn(file, ticketDirectory));
+              const ticketUx = /^Type:[ \t]*ticket\/UX[ \t]*$/im.test(pr.body ?? '');
+              const requirements = ticketUx || files.some((file) => changedIn(file, ticketDirectory));
               const implementation = /^Type:[ \t]*implementation[ \t]*$/im.test(pr.body ?? '') || plans.length > 0;
+              const allowAnyHumanReviewer = ticketUx && !implementation;
 
               let needsReview = requirements;
               if (implementation && !requirements) {
@@ -117,8 +122,10 @@ jobs:
                 needsReview = value === 'high' || criticalSeverity;
               }
 
-              if (needsReview && !await approved()) {
-                await status('failure', 'A human maintainer must approve the current changes.');
+              if (needsReview && !await approved(allowAnyHumanReviewer)) {
+                await status('failure', allowAnyHumanReviewer
+                  ? 'A human other than the author must approve the current changes.'
+                  : 'A human maintainer must approve the current changes.');
                 return;
               }
 

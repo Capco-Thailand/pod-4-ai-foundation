@@ -48,6 +48,8 @@ git submodule update --init --recursive
 node foundation/scripts/setup-bmad.mjs
 ```
 
-The script installs the three team overrides in `_bmad/custom/` and creates `docs/TICKETING.md`, `docs/UX_THEME_FOUNDATION.md`, and `docs/TESTING_STANDARD.md` if absent. It also installs a GitHub Actions caller pinned to the Foundation commit. Fill in the project guides, complete the [GitHub ticket policy setup](docs/TICKETING.md#github-setup), and commit the project files with the pinned submodule reference.
+The script installs the three team overrides in `_bmad/custom/` and creates `docs/TICKETING.md`, `docs/UX_THEME_FOUNDATION.md`, and `docs/TESTING_STANDARD.md` if absent. It also installs a GitHub Actions caller pinned to the Foundation commit. Fill in the project guides and commit the project files with the pinned submodule reference.
+
+**GitHub administrator step** — Follow the [GitHub ticket policy setup](docs/TICKETING.md#github-setup) to enable workflow access, configure merge settings, and verify the required check before publishing tickets.
 
 Setup keeps existing project guides and identical overrides. If an override differs, it prints a comparison command for each conflict and exits before writing any files. Review those differences before adopting the shared override. Keep project-specific instructions in the project guides or follow the upstream customization mechanism for additional rules.

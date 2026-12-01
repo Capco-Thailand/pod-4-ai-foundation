@@ -65,6 +65,7 @@ function setup() {
     console.log(`Kept ${callerPath}`);
   }
 
+  console.log('Before publishing tickets, complete the GitHub setup in foundation/docs/TICKETING.md#github-setup.');
   return 0;
 }
 

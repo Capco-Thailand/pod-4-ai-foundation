@@ -7,6 +7,8 @@ description: Deliver a numbered feature through the project's ticket, GitHub Iss
 
 ## Find the active handoff
 
+When ticket automation is unverified in a new project, follow the [GitHub setup instructions](../../docs/TICKETING.md#github-setup) before publishing or merging ticket PRs.
+
 Read the project root `AGENTS.md`, `docs/TICKETING.md`, and [shared ticket workflow](../../docs/TICKETING.md). Use the project guide for feature IDs, paths, commands, branch rules, evidence requirements, and automation status. A feature ID identifies a ticket and its linked GitHub Issue.
 
 Resolve the feature ID to one current ticket. Inspect its linked Issue, ticket/UX handoff PR, implementation branch, and implementation PR. Apply the project's rules for inactive records. Resume the existing record when work has started. If the handoff is missing or awaiting merge, report the exact missing prerequisite and any existing PR URL. If a handoff is approved and merged but the Issue link is pending, follow the project's Issue creation and linking procedure.

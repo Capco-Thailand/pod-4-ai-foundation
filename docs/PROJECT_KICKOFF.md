@@ -26,6 +26,10 @@ Cover the language and runtime, framework, data storage, and hosting constraints
 
 Once the stack is confirmed, create `docs/CODING_STANDARD.md` in the consuming project before scaffolding. Use the [coding standard template](CODING_STANDARD_TEMPLATE.md) to record the stack, coding conventions, and local verification commands that apply to the project. Link the architecture document or ADR for the decisions behind the standard. If the project already has a coding standard, update it at its established path.
 
+## GitHub ticket policy
+
+When setting up a new consuming repository, follow the [GitHub setup instructions](TICKETING.md#github-setup) after installing the caller. Use the test PR and required check to confirm that ticket automation is ready.
+
 ## Project AGENTS.md entries
 
 Add these instructions to the root `AGENTS.md` of each consuming project. Use the project's existing path for the coding standard if it differs.

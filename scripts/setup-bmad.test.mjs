@@ -36,6 +36,7 @@ test('installs overrides and a pinned policy caller, keeps an existing guide, an
 
   const setup = install(root);
   assert.equal(setup.status, 0, setup.stderr);
+  assert.match(setup.stdout, /foundation\/docs\/TICKETING\.md#github-setup/);
   for (const name of ['bmad-ux.toml', 'bmad-agent-po.toml', 'bmad-build.toml']) {
     assert.deepEqual(
       readFileSync(join(root, '_bmad/custom', name)),

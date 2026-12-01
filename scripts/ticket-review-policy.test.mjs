@@ -20,18 +20,30 @@ const processStub = { env: { TICKET_DIRECTORY: 'docs/tickets', PLAN_DIRECTORY: '
 const maintainer = { login: 'reviewer', type: 'User' };
 const approval = { user: maintainer, commit_id: 'head-sha', state: 'APPROVED' };
 
+const planRevision = '0123456789abcdef0123456789abcdef01234567';
+const planApprovalUrl = 'https://github.com/team/project/issues/12#issuecomment-42';
+const approvedPlan = '**Ticket:** ' + ticket + '\n<frozen-after-approval>\nApproved intent.\n</frozen-after-approval>\n';
+const planComment = {
+  html_url: planApprovalUrl, user: maintainer, body: 'Plan approved: ' + planRevision,
+};
+
 function scenario({
   acceptedTicket = '**Risk:** Low\r\n',
   reviews = [],
   type = 'implementation',
   paths = [plan, 'src/app.js'],
   draft = false,
+  autoMerge = null,
+  planText = '**Ticket:** ' + ticket + '\r\n',
+  reviewedPlan = approvedPlan,
+  approvalComment = planComment,
+  comparison = 'ahead',
 }) {
   const statuses = [];
   const merges = [];
   const reads = [];
   const pr = {
-    changed_files: paths.length, state: 'open', body: 'Type: ' + type, draft,
+    changed_files: paths.length, state: 'open', body: 'Type: ' + type, draft, auto_merge: autoMerge,
     user: { login: 'author' },
     base: { ref: 'main', sha: 'base-sha', repo: { full_name } },
     head: { sha: 'head-sha', repo: { full_name } },
@@ -44,10 +56,20 @@ function scenario({
         listFiles: async () => paths.map((filename) => ({ filename, status: 'modified' })),
         listReviews: async () => reviews,
       },
+      issues: {
+        getComment: async ({ comment_id }) => {
+          assert.equal(comment_id, 42);
+          return { data: approvalComment };
+        },
+      },
       repos: {
+        compareCommitsWithBasehead: async ({ basehead }) => {
+          assert.equal(basehead, planRevision + '...head-sha');
+          return { data: { status: comparison } };
+        },
         getContent: async ({ path, ref }) => {
           reads.push([path, ref]);
-          const content = path === plan ? '**Ticket:** ' + ticket + '\r\n' : acceptedTicket;
+          const content = path === plan ? (ref === planRevision ? reviewedPlan : planText) : acceptedTicket;
           return { data: { type: 'file', encoding: 'base64', content: Buffer.from(content).toString('base64') } };
         },
         getCollaboratorPermissionLevel: async ({ username }) =>
@@ -66,15 +88,21 @@ function scenario({
   return { run: () => runPolicy(requireStub, github, context, processStub), statuses, merges, reads };
 }
 
-test('all requirement changes need current human approval and never request auto-merge', async () => {
-  const unapproved = scenario({ paths: [ticket], type: 'ticket/UX' });
-  await unapproved.run();
-  assert.deepEqual(unapproved.statuses, ['pending', 'failure']);
+test('requirements PRs pass without a review and use manual merge', async () => {
+  for (const options of [
+    { type: 'ticket/UX' },
+    { paths: [ticket, plan], type: 'implementation' },
+  ]) {
+    const result = scenario(options);
+    await result.run();
+    assert.deepEqual(result.statuses, ['pending', 'success']);
+    assert.equal(result.merges.length, 0);
+  }
 
-  const approved = scenario({ paths: [ticket, plan], type: 'implementation', reviews: [approval] });
-  await approved.run();
-  assert.deepEqual(approved.statuses, ['pending', 'success']);
-  assert.equal(approved.merges.length, 0);
+  const queued = scenario({ paths: [ticket], type: 'ticket/UX', autoMerge: {} });
+  await queued.run();
+  assert.deepEqual(queued.statuses, ['pending', 'success']);
+  assert.equal(queued.merges[0][1].includes('--disable-auto'), true);
 });
 
 test('Low and Medium implementation PRs use the accepted ticket and request auto-merge for the current head', async () => {
@@ -93,25 +121,31 @@ test('Low and Medium implementation PRs use the accepted ticket and request auto
   assert.equal(draft.merges.length, 0);
 });
 
-test('High risk and Critical bug severity require approval at the current commit', async () => {
-  for (const reviews of [[], [{ ...approval, commit_id: 'old-sha' }],
-    [{ ...approval, user: { login: 'app[bot]', type: 'Bot' } }], [approval, { ...approval, state: 'DISMISSED' }]]) {
-    const result = scenario({ acceptedTicket: '**Risk:** High', reviews });
+test('High risk and Critical bug severity use plan approval to enable auto-merge', async () => {
+  const planText = approvedPlan + '**Plan approval:** ' + planApprovalUrl + '\n';
+  for (const acceptedTicket of ['**Risk:** High', '### Severity\n\nCritical — service unavailable\n']) {
+    const result = scenario({ acceptedTicket, planText });
+    await result.run();
+    assert.deepEqual(result.reads, [[plan, 'head-sha'], [ticket, 'base-sha'], [plan, planRevision]]);
+    assert.deepEqual(result.statuses, ['pending', 'success']);
+    assert.equal(result.merges[0][1].includes('--auto'), true);
+    assert.equal(result.merges[0][1].at(-1), 'head-sha');
+  }
+
+  for (const options of [
+    { planText: approvedPlan },
+    { planText: planText.replace('/team/project/', '/other/project/') },
+    { planText, approvalComment: { ...planComment, user: { login: 'author', type: 'User' } } },
+    { planText, approvalComment: { ...planComment, user: { login: 'visitor', type: 'User' } } },
+    { planText, approvalComment: { ...planComment, body: 'Looks good' } },
+    { planText, comparison: 'diverged' },
+    { planText, reviewedPlan: approvedPlan.replace('Approved intent.', 'Earlier intent.') },
+  ]) {
+    const result = scenario({ acceptedTicket: '**Risk:** High', reviews: [approval], ...options });
     await result.run();
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);
   }
-
-  const critical = '### Severity\n\nCritical — service unavailable\n';
-  const unapproved = scenario({ acceptedTicket: critical });
-  await unapproved.run();
-  assert.deepEqual(unapproved.statuses, ['pending', 'failure']);
-  assert.equal(unapproved.merges.length, 0);
-
-  const approved = scenario({ acceptedTicket: critical, reviews: [approval] });
-  await approved.run();
-  assert.deepEqual(approved.statuses, ['pending', 'success']);
-  assert.equal(approved.merges.length, 0);
 });
 
 test('missing, invalid, or ambiguous classifications and missing plans block auto-merge', async () => {

@@ -109,10 +109,10 @@ jobs:
                 const accepted = await readMarkdown(ticket, pr.base.sha);
                 const fields = [...accepted.matchAll(/^\*\*Risk:\*\*[ \t]+([a-z]+)(?=[ \t]*$|[ \t]+[-–—])[^\r\n]*$/gim)];
                 const risk = fields[0]?.[1].toLowerCase();
-                if (fields.length !== 1 || !['low', 'medium', 'high', 'critical'].includes(risk)) {
+                if (fields.length !== 1 || !['low', 'medium', 'high'].includes(risk)) {
                   throw new Error('The accepted ticket needs one valid Risk field.');
                 }
-                needsReview = risk === 'high' || risk === 'critical';
+                needsReview = risk === 'high';
               }
 
               if (needsReview && !await approved()) {

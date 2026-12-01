@@ -22,9 +22,9 @@ Use the risk recorded in the accepted Markdown ticket. If the risk is missing or
 | Accepted ticket risk | Implementation plan | Implementation PR |
 | --- | --- | --- |
 | Low or Medium | Ready to implement after the standard preflight. | Enable auto-merge when ready and let it merge after all required checks pass. |
-| High or higher | Obtain human approval of the current plan before starting implementation. Link the approval from the plan or its Issue. | Obtain human approval of the current changes before merging. |
+| High | Obtain human approval of the current plan before starting implementation. Link the approval from the plan or its Issue. | Obtain human approval of the current changes before merging. |
 
-Approval must come from a human reviewer other than the author. For PRs, obtain a GitHub approval from someone with write access to the repository. For plans, record the approving reviewer and the approved revision before starting the build. Use `Critical` for risk above High.
+Approval must come from a human reviewer other than the author. For PRs, obtain a GitHub approval from someone with write access to the repository. For plans, record the approving reviewer and the approved revision before starting the build.
 
 ### GitHub setup
 

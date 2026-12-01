@@ -23,7 +23,7 @@ Create or reuse the branch specified by the project. Put the draft plan in the p
 
 For each behavior-changing slice, include the acceptance criterion, focused test name, test command, and expected Red failure in the implementation plan. Put these steps in the plan's execution tasks for the implementer and any delegate.
 
-Add a `**Ticket:** <path>` line to the plan with the path to the accepted ticket. Apply the [shared plan review rules](../../docs/TICKETING.md#risk-and-human-review) before writing tests or changing application code. For High or higher risk, share the draft, wait for human approval, and record the reviewer and approved revision in the plan or linked Issue.
+Add a `**Ticket:** <path>` line to the plan with the path to the accepted ticket. Apply the [shared plan review rules](../../docs/TICKETING.md#risk-and-human-review) before writing tests or changing application code. For High risk, share the draft, wait for human approval, and record the reviewer and approved revision in the plan or linked Issue.
 
 1. Write and run the focused test. Record the observed Red result in the plan before changing the behavior. The failure must show that the behavior is missing or incorrect. Fix setup errors and rerun. If the test passes on the first run, verify that the criterion is already met or refine the test before changing the behavior.
 2. Implement the smallest behavior change that makes the test pass. Rerun the same test and record Green before moving to the next slice.

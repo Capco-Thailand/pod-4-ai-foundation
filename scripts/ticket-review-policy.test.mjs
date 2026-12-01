@@ -87,7 +87,7 @@ test('Low and Medium implementation PRs use the accepted ticket and request auto
   assert.equal(draft.merges.length, 0);
 });
 
-test('High and Critical implementation PRs require approval at the current commit', async () => {
+test('High implementation PRs require approval at the current commit', async () => {
   for (const reviews of [[], [{ ...approval, commit_id: 'old-sha' }],
     [{ ...approval, user: { login: 'app[bot]', type: 'Bot' } }], [approval, { ...approval, state: 'DISMISSED' }]]) {
     const result = scenario({ risk: 'High', reviews });
@@ -96,14 +96,14 @@ test('High and Critical implementation PRs require approval at the current commi
     assert.equal(result.merges.length, 0);
   }
 
-  const approved = scenario({ risk: 'Critical', reviews: [approval] });
+  const approved = scenario({ risk: 'High', reviews: [approval] });
   await approved.run();
   assert.deepEqual(approved.statuses, ['pending', 'success']);
   assert.equal(approved.merges.length, 0);
 });
 
 test('invalid risk and missing plan block the policy and leave auto-merge disabled', async () => {
-  for (const result of [scenario({ risk: 'Unknown' }), scenario({ paths: ['src/app.js'] })]) {
+  for (const result of [scenario({ risk: 'Critical' }), scenario({ risk: 'Unknown' }), scenario({ paths: ['src/app.js'] })]) {
     await assert.rejects(result.run(), /Risk field|implementation plan/);
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);

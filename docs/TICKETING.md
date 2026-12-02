@@ -15,6 +15,10 @@ The project's Markdown ticket owns requirements, acceptance criteria, dependenci
 
 Use the project's preflight, plan, application checks, and approval rules. Update the PRD for changes to product scope and the local ticket for changes to its accepted requirements. Link the implementation PR to the Issue. Record the result and remaining work in the Issue handover.
 
+Use the repository's PR template for the description. For an implementation PR, use a concise title that describes the outcome in the linked Issue and append `(#<issue number>)`. Fill `Type` and `Issue` with the PR type and linked Issue. In `Changes`, explain the problem, the observable result of the fix, and the implementation details a reviewer needs. In `Verification`, record checks that ran and any known coverage gaps. In `Handover`, link the implementation plan and record follow-up work.
+
+Use `Closes #N` on an implementation PR that completes its linked Issue. Close the Issue as **Completed** when that PR merges into the default branch. Enable **Auto-close issues with merged linked pull requests** in the repository settings. The scheduler can complete an eligible Issue that is still open after its verified implementation PR merges. An Issue reopened after the merge stays open for follow-up.
+
 ### Ticket classification and human review
 
 Follow the [ticket template](TICKET_TEMPLATE.md). Use `Risk` for a story and `Severity` for a bug. A subtask follows its parent ticket. Resolve missing, `Unknown`, or conflicting values through the requirements PR before implementation.
@@ -28,7 +32,9 @@ Follow the [ticket template](TICKET_TEMPLATE.md). Use `Risk` for a story and `Se
 
 Before writing tests or changing application code, commit and push the prepared BMad plan with its accepted ticket link and frozen intent. Ask a human reviewer other than the PR author who has write access to the repository to review that revision.
 
-The reviewer comments on the linked GitHub Issue using `Plan approved: <full plan commit SHA>`. Add `**Plan approval:** <GitHub Issue comment URL>` to the plan outside its `<frozen-after-approval>` block. Keep the approved commit in the implementation branch history. Get a new approval if the ticket link or frozen intent changes.
+For scheduler-managed plans, review the plan linked in the GitHub Issue announcement and apply the `plan-approved` label. Use Issue comments for change requests. The scheduler records the announcement URL and label event in the implementation plan and requests a new label approval when it publishes a new revision.
+
+For manually managed plans, comment on the linked Issue using `Plan approved: <full plan commit SHA>`. Add `**Plan approval:** <GitHub Issue comment URL>` to the plan outside its `<frozen-after-approval>` block. Keep the approved commit in the implementation branch history and get a new approval if the ticket link or frozen intent changes.
 
 The workflow reads the approval from GitHub and compares the plan's ticket link and frozen intent with the approved revision before enabling auto-merge. Verification notes and task progress can be updated outside the frozen block.
 

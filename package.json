@@ -6,7 +6,8 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --schedule --build",
+    "dashboard": "node --env-file-if-exists=.env scripts/workflow-dashboard.mjs",
+    "start": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --schedule --build --publish",
     "dry-run": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs",
     "schedule:dry-run": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --schedule",
     "build:issues": "node --env-file-if-exists=.env scripts/plan-issue-pass.mjs --build",

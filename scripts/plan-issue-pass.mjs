@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { logStep } from './log-step.mjs';
 import { parseArguments, runUntilStopped } from './run-scheduler.mjs';
-import { buildEligibleIssues, validateBuildLimits } from './run-ticket-builds.mjs';
+import { buildEligibleIssues, prepareHighRiskPlan, validateBuildLimits } from './run-ticket-builds.mjs';
+import { advanceHighRiskPlans, publishBuiltIssues, sensitivePath } from './publish-ticket-builds.mjs';
+import { openWorkflowProgress } from './workflow-progress.mjs';
 
 const allowedLevels = new Set(['low', 'medium', 'high']);
 const defaultRiskTerms = [
@@ -18,11 +20,33 @@ const defaultBugLabels = ['bug', 'type:bug'];
 const defaultInactiveLabels = ['legacy', 'lagecy', 'status:in-progress', 'status:human-review', 'status:pr-created',
   'status:validation-pending', 'status:validation-failed', 'status:failed', 'status:completed'];
 const implementationBranch = /^pod4\/issue-([1-9]\d*)$/;
-const sensitivePath = /(?:^|\/)(?:\.github|\.agents|\.codex|_bmad|migrations|infra|terraform|secrets?)(?:\/|$)|\.(?:tf|pem|key)$/i;
 const closingReference = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)|(?:([\w.-]+\/[\w.-]+))?#)([1-9]\d*)\b/gi;
 
 function labelsFor(issue) {
   return (issue.labels ?? []).map(({ name }) => name.toLowerCase());
+}
+
+function closingIssues(pr, repository) {
+  return [...(pr.body ?? '').matchAll(closingReference)]
+    .filter(([, urlRepo, shorthandRepo]) => (urlRepo ?? shorthandRepo ?? repository).toLowerCase() === repository.toLowerCase())
+    .map(([, , , number]) => Number(number));
+}
+
+function pullRequestsForBranch(github, repository, branch, base, state = 'all') {
+  const [owner] = repository.split('/');
+  return github(`repos/${repository}/pulls?state=${state}&head=${encodeURIComponent(`${owner}:${branch}`)}&base=${encodeURIComponent(base)}&per_page=100`, true);
+}
+
+async function mergedImplementation(github, repository, base, issueNumber) {
+  const branch = `pod4/issue-${issueNumber}`;
+  const repo = repository.toLowerCase();
+  const prs = await pullRequestsForBranch(github, repository, branch, base, 'closed');
+  return prs.filter((pr) => pr.state === 'closed' && Number.isFinite(Date.parse(pr.merged_at))
+    && Number.isSafeInteger(pr.number) && pr.number > 0
+    && pr.base?.ref === base && pr.base.repo?.full_name?.toLowerCase() === repo
+    && pr.head?.ref === branch && pr.head.repo?.full_name?.toLowerCase() === repo
+    && /^Type:[ \t]*implementation[ \t]*$/im.test(pr.body ?? '') && closingIssues(pr, repository).includes(issueNumber))
+    .sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at))[0];
 }
 
 function assess(issue, issueType, riskLevel, reason) {
@@ -82,7 +106,10 @@ export function assessIssue(issue, ticket, riskTerms = defaultRiskTerms,
     return assess(issue, type, 'unknown', 'The accepted default-branch ticket or reciprocal issue link could not be verified.');
   }
   if (acceptedLevel === 'high' || (type === 'bug' && acceptedLevel === 'critical')) {
-    return assess(issue, type, 'high', 'The accepted ticket requires human review.');
+    const text = [issue.title, issue.body, ticket].join('\n').toLowerCase();
+    const excluded = [...defaultRiskTerms, ...riskTerms].some((term) => text.includes(term.toLowerCase()));
+    return { ...assess(issue, type, 'high', 'The accepted ticket requires human review.'),
+      ...(!excluded && { plan_approval_required: true }) };
   }
   if (!allowedLevels.has(acceptedLevel)) return assess(issue, type, 'unknown', 'The accepted ticket classification is unknown or invalid.');
 
@@ -94,7 +121,7 @@ export function assessIssue(issue, ticket, riskTerms = defaultRiskTerms,
 
 export async function planIssuePass({ github, repository, ticketDirectory = 'docs/tickets', maxIssues = 10,
   riskTerms = defaultRiskTerms, storyLabels, bugLabels, inactiveLabels = defaultInactiveLabels,
-  runId = randomUUID(), log = logStep }) {
+  checkMerged = false, runId = randomUUID(), log = logStep, progress }) {
   log('info', 'Repository', `Starting read-only run ${runId} for ${repository}`);
   const endpoint = `repos/${repository}`;
   const { default_branch: baseBranch } = await github(endpoint);
@@ -106,11 +133,7 @@ export async function planIssuePass({ github, repository, ticketDirectory = 'doc
   const pending = [];
   const activeIssues = new Set();
   for (const pr of pullRequests) {
-    for (const [, urlRepo, shorthandRepo, issueNumber] of (pr.body ?? '').matchAll(closingReference)) {
-      if ((urlRepo ?? shorthandRepo ?? repository).toLowerCase() === repository.toLowerCase()) {
-        activeIssues.add(Number(issueNumber));
-      }
-    }
+    for (const issueNumber of closingIssues(pr, repository)) activeIssues.add(issueNumber);
     const number = pr.head.repo?.full_name?.toLowerCase() === repository.toLowerCase()
       && pr.head.ref.match(implementationBranch)?.[1];
     if (!number) continue;
@@ -119,6 +142,7 @@ export async function planIssuePass({ github, repository, ticketDirectory = 'doc
     let reason = 'Contextual pull request assessment and required checks still need verification.';
     let level = 'unknown';
     let paths = [];
+    let autoMergeEnabled = false;
     try {
       const files = await github(`${endpoint}/pulls/${pr.number}/files?per_page=100`, true);
       const latest = await github(`${endpoint}/pulls/${pr.number}`);
@@ -129,6 +153,9 @@ export async function planIssuePass({ github, repository, ticketDirectory = 'doc
         if (paths.some((path) => sensitivePath.test(path))) {
           level = 'high';
           reason = 'The pull request touches a sensitive path.';
+        } else if (latest.auto_merge && !latest.draft) {
+          autoMergeEnabled = true;
+          reason = 'GitHub auto-merge is enabled and waits for required checks and reviews.';
         }
       }
     } catch {
@@ -136,8 +163,11 @@ export async function planIssuePass({ github, repository, ticketDirectory = 'doc
     }
     pending.push({ issue_number: Number(number), pr_number: pr.number, assessed_commit_sha: pr.head.sha,
       assessment_stage: 'pull_request', risk_level: level, affected_paths: paths, reason,
-      requires_human_review: true, automation_allowed: false });
-    log('warn', `PR #${pr.number}`, `${level} risk. ${reason}`);
+      requires_human_review: !autoMergeEnabled, automation_allowed: false,
+      ...(autoMergeEnabled ? { auto_merge_enabled: true } : {}) });
+    progress?.(autoMergeEnabled ? 'pull-request.auto-merge-enabled' : 'pull-request.review-required',
+      { issue_number: Number(number), pr_number: pr.number, risk_level: level });
+    log(autoMergeEnabled ? 'ok' : 'warn', `PR #${pr.number}`, autoMergeEnabled ? reason : `${level} risk. ${reason}`);
   }
   log('ok', 'Pull requests', `Checked ${pending.length} scheduled PR(s) across ${pullRequests.length} open PR(s)`);
 
@@ -146,12 +176,15 @@ export async function planIssuePass({ github, repository, ticketDirectory = 'doc
   const issues = records.filter((record) => !record.pull_request);
   const assessments = [];
   const skipped = [];
+  const completion = [];
   const inactiveLabelsSet = new Set(inactiveLabels.map((label) => label.toLowerCase()));
   for (const issue of issues) {
     const scope = `Issue #${issue.number}`;
-    const skipReason = issueSkipReason(issue, activeIssues, inactiveLabelsSet, assessments.length >= maxIssues);
+    const issueProgress = { issue_number: issue.number, issue_title: issue.title };
+    const skipReason = issueSkipReason(issue, activeIssues, inactiveLabelsSet, assessments.length + completion.length >= maxIssues);
     if (skipReason) {
       skipped.push({ issue_number: issue.number, reason: skipReason });
+      progress?.('issue.skipped', issueProgress);
       log('info', scope, `Skipped. ${skipReason}`);
       continue;
     }
@@ -165,19 +198,74 @@ export async function planIssuePass({ github, repository, ticketDirectory = 'doc
       } catch {
         const reason = 'Could not read the accepted ticket.';
         assessments.push(assess(issue, null, 'unknown', reason));
+        progress?.('issue.assessed', { ...issueProgress, risk_level: 'unknown', automation_allowed: false });
         log('warn', scope, reason);
         continue;
       }
     }
     const assessment = assessIssue(issue, ticket, riskTerms, { storyLabels, bugLabels });
-    assessments.push({ ...assessment, ticket_path: path });
+    if (checkMerged && (assessment.automation_allowed || assessment.plan_approval_required)) {
+      let result;
+      try {
+        const pr = await mergedImplementation(github, repository, baseBranch, issue.number);
+        if (pr) result = { issue_number: issue.number, pr_number: pr.number, merged_at: pr.merged_at, status: 'pending' };
+      } catch {
+        result = { issue_number: issue.number, status: 'blocked', reason: 'Could not check for an already merged implementation PR.' };
+      }
+      if (result) {
+        completion.push(result);
+        const reason = result.reason ?? `Implementation PR #${result.pr_number} already merged into ${baseBranch}.`;
+        skipped.push({ issue_number: issue.number, reason });
+        progress?.('issue.skipped', issueProgress);
+        log(result.status === 'blocked' ? 'warn' : 'info', scope, reason);
+        continue;
+      }
+    }
+    assessments.push({ ...assessment, ticket_path: path, issue_title: issue.title });
+    progress?.('issue.assessed', { ...issueProgress, risk_level: assessment.risk_level,
+      automation_allowed: assessment.automation_allowed, plan_approval_required: assessment.plan_approval_required });
     const outcome = assessment.requires_human_review ? 'Human review needed' : 'Eligible for automation';
     log(assessment.requires_human_review ? 'warn' : 'ok', scope, `${outcome} (${assessment.risk_level} risk)`);
   }
   const eligible = assessments.filter(({ automation_allowed }) => automation_allowed).length;
   log('ok', 'Summary', `${issues.length} open issue(s), ${assessments.length} assessed, ${skipped.length} skipped. ${eligible} eligible, ${assessments.length - eligible} need review.`);
   return { run_id: runId, dry_run: true, repository, base_branch: baseBranch, base_sha: baseSha,
-    pending_pull_requests: pending, open_issue_count: issues.length, issue_assessments: assessments, skipped_issues: skipped };
+    pending_pull_requests: pending, open_issue_count: issues.length, issue_assessments: assessments, skipped_issues: skipped,
+    ...(checkMerged ? { issue_completion_results: completion } : {}) };
+}
+
+export async function completeMergedIssues(report, { github, closeIssue, log = logStep, progress }) {
+  const results = [];
+  for (const candidate of report.issue_completion_results) {
+    const result = { ...candidate };
+    const endpoint = `repos/${report.repository}/issues/${result.issue_number}`;
+    if (result.status === 'pending') {
+      try {
+        const issue = await github(endpoint);
+        if (issue.state === 'closed') {
+          result.status = 'already-closed';
+        } else if (issue.state === 'open' && !issue.pull_request) {
+          const events = await github(`${endpoint}/events?per_page=100`, true);
+          if (events.some(({ event, created_at }) => event === 'reopened' && !(Date.parse(created_at) < Date.parse(result.merged_at)))) {
+            Object.assign(result, { status: 'skipped', reason: 'The issue was reopened after the PR merged.' });
+          } else {
+            const closed = await closeIssue(endpoint, { state: 'closed', state_reason: 'completed' });
+            if (closed.state !== 'closed' || closed.state_reason !== 'completed') throw new Error('Issue closure was not confirmed.');
+            result.status = 'closed';
+          }
+        } else {
+          throw new Error('The issue state could not be verified.');
+        }
+      } catch {
+        Object.assign(result, { status: 'blocked', reason: 'Could not confirm issue completion. Check GitHub access and Issues write permission.' });
+      }
+    }
+    const message = result.reason ?? `Issue complete after merge of PR #${result.pr_number}.`;
+    log(result.status === 'blocked' ? 'warn' : result.status === 'skipped' ? 'info' : 'ok', `Issue #${result.issue_number}`, message);
+    progress?.('issue.completion.finished', result);
+    results.push(result);
+  }
+  return results;
 }
 
 function readGitHub(endpoint, paginate = false) {
@@ -188,13 +276,58 @@ function readGitHub(endpoint, paginate = false) {
   return paginate ? result.flat() : result;
 }
 
+function readPublicationPullRequests(repository, branch, base) {
+  return pullRequestsForBranch(readGitHub, repository, branch, base);
+}
+
+function writeGitHub(endpoint, method, fields) {
+  if (method === 'DELETE') {
+    execFileSync('gh', ['api', '--hostname', 'github.com', '--method', method, endpoint], {
+      stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
+    });
+    return;
+  }
+  return JSON.parse(execFileSync('gh', ['api', '--hostname', 'github.com', '--method', method, endpoint, '--input', '-'], {
+    input: JSON.stringify(fields), encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'], timeout: 120_000,
+  }));
+}
+
+function createPullRequest(repository, fields) {
+  return writeGitHub(`repos/${repository}/pulls`, 'POST', fields);
+}
+
+export async function verifyAutoMergeSetup(github, repository, baseBranch) {
+  const endpoint = `repos/${repository}`;
+  const requiredPolicy = 'POD 4 / Ticket review policy';
+  const branch = encodeURIComponent(baseBranch);
+  const { allow_auto_merge, allow_squash_merge } = await github(endpoint);
+  if (allow_auto_merge !== true || allow_squash_merge !== true) {
+    throw new Error('Enable auto-merge and squash merging in GitHub Settings > General before publishing.');
+  }
+  const { protected: isProtected, protection } = await github(`${endpoint}/branches/${branch}`);
+  if (isProtected === true && protection?.required_status_checks?.contexts?.includes(requiredPolicy)) return;
+  const rules = await github(`${endpoint}/rules/branches/${branch}`);
+  if (isProtected !== true || !rules.some(({ type, parameters }) => type === 'required_status_checks'
+      && parameters?.required_status_checks?.some(({ context }) => context === requiredPolicy))) {
+    throw new Error(`Require ${requiredPolicy} on ${baseBranch} in GitHub Settings > Rules or Branches before publishing.`);
+  }
+}
+
 async function main(args) {
   const scheduled = args[0] === '--schedule';
   const build = args[Number(scheduled)] === '--build';
-  const workerArgs = args.slice(Number(scheduled) + Number(build));
+  let modeArgs = Number(scheduled) + Number(build);
+  let publicationFlag;
+  while (build && ['--publish', '--publish-drafts'].includes(args[modeArgs])) {
+    publicationFlag = args[modeArgs++];
+  }
+  const publish = Boolean(publicationFlag);
+  const checkMerged = publicationFlag === '--publish';
+  const workerArgs = args.slice(modeArgs);
   const [repositoryArg, configPath, ...extra] = workerArgs;
   const repository = repositoryArg ?? process.env.GH_REPO;
-  const usage = 'Usage: node scripts/plan-issue-pass.mjs [--schedule] [--build] [OWNER/REPO [CONFIG.json]]\nSet GH_REPO to omit OWNER/REPO.';
+  const usage = 'Usage: node scripts/plan-issue-pass.mjs [--schedule] [--build [--publish | --publish-drafts]] [OWNER/REPO [CONFIG.json]]\nSet GH_REPO to omit OWNER/REPO.';
   if (workerArgs.length === 1 && ['--help', '-h'].includes(repositoryArg)) {
     console.log(usage);
     return;
@@ -204,31 +337,71 @@ async function main(args) {
     throw new Error(usage);
   }
   const config = configPath ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-  const { ticketDirectory, maxIssues, riskTerms, storyLabels, bugLabels, inactiveLabels, build: buildConfig = {} } = config;
+  const { ticketDirectory, planDirectory, maxIssues, riskTerms, storyLabels, bugLabels, inactiveLabels, build: buildConfig = {} } = config;
   if (!buildConfig || typeof buildConfig !== 'object' || Array.isArray(buildConfig)) throw new Error('build must be a configuration object.');
   const buildLimits = validateBuildLimits(buildConfig);
   const invalidList = [riskTerms, storyLabels, bugLabels, inactiveLabels].some((list) => list !== undefined
     && (!Array.isArray(list) || list.some((entry) => typeof entry !== 'string' || !entry.trim())));
-  if ((ticketDirectory !== undefined && !/^[\w-]+(?:\/[\w-]+)*$/.test(ticketDirectory))
+  if ([ticketDirectory, planDirectory].some((directory) => directory !== undefined
+      && (typeof directory !== 'string' || !/^[\w-]+(?:\/[\w-]+)*$/.test(directory)))
       || (maxIssues !== undefined && (!Number.isSafeInteger(maxIssues) || maxIssues < 1))
       || invalidList) {
-    throw new Error('Use a relative ticketDirectory, a positive integer maxIssues, and string arrays for riskTerms and labels.');
+    throw new Error('Use relative ticketDirectory and planDirectory paths, a positive integer maxIssues, and string arrays for riskTerms and labels.');
   }
+  const mode = build ? 'build' : 'dry-run';
   if (scheduled) {
-    const flags = build ? ['--build'] : [];
+    const flags = build ? ['--build', ...(publish ? [publicationFlag] : [])] : [];
     const command = ['--', process.execPath, fileURLToPath(import.meta.url), ...flags, ...workerArgs];
-    await runUntilStopped(parseArguments(command));
+    await runUntilStopped({
+      ...parseArguments(command),
+      recordSchedule(runId, type, fields) {
+        const progress = openWorkflowProgress({ runId, repository, mode, existing: true });
+        progress?.(type, fields);
+      },
+    });
     return;
   }
-  const report = await planIssuePass({ github: readGitHub, repository, ticketDirectory, maxIssues, riskTerms,
-    storyLabels, bugLabels, inactiveLabels,
-    runId: process.env.POD4_SCHEDULER_RUN_ID });
-  if (build) {
-    report.dry_run = false;
-    report.build_results = await buildEligibleIssues(report, buildLimits);
-    if (report.build_results.some(({ status }) => ['failed', 'blocked', 'timed-out'].includes(status))) process.exitCode = 1;
+  const runId = process.env.POD4_SCHEDULER_RUN_ID ?? randomUUID();
+  const progress = openWorkflowProgress({ runId, repository, mode });
+  progress?.('run.started');
+  try {
+    const report = await planIssuePass({ github: readGitHub, repository, ticketDirectory, maxIssues, riskTerms,
+      storyLabels, bugLabels, inactiveLabels, checkMerged, runId, progress });
+    if (build) {
+      report.dry_run = false;
+      if (checkMerged) {
+        report.issue_completion_results = await completeMergedIssues(report, { github: readGitHub, progress,
+          closeIssue: (endpoint, fields) => writeGitHub(endpoint, 'PATCH', fields) });
+        if (report.issue_completion_results.some(({ status }) => status === 'blocked')) process.exitCode = 1;
+      }
+      let approvedPlans;
+      if (checkMerged) {
+        const { approvals, results } = await advanceHighRiskPlans(report, {
+          github: readGitHub, writeIssue: writeGitHub, planDirectory, ticketDirectory, progress,
+          prepare: (current, assessment, directory, path, onProgress) =>
+            prepareHighRiskPlan(current, assessment, directory, path, {
+              ...buildLimits, progress: (type, fields) => onProgress(type.replace(/^build\./, 'plan.'), fields),
+            }),
+        });
+        approvedPlans = approvals;
+        report.plan_results = results;
+        if (results.some(({ status }) => status === 'blocked')) process.exitCode = 1;
+      }
+      report.build_results = await buildEligibleIssues(report, { ...buildLimits, progress, recheckNewBuilds: publish, approvedPlans });
+      if (report.build_results.some(({ status }) => ['failed', 'blocked', 'timed-out'].includes(status))) process.exitCode = 1;
+      if (publish) {
+        report.publish_results = await publishBuiltIssues(report, { readPullRequests: readPublicationPullRequests,
+          createPullRequest, draft: publicationFlag === '--publish-drafts', ticketDirectory, planDirectory, progress, approvedPlans,
+          verifySetup: () => verifyAutoMergeSetup(readGitHub, repository, report.base_branch) });
+        if (report.publish_results.some(({ status }) => status === 'blocked')) process.exitCode = 1;
+      }
+    }
+    progress?.('run.finished', { status: process.exitCode ? 'needs-attention' : 'completed' });
+    console.log(JSON.stringify(report, null, 2));
+  } catch (error) {
+    progress?.('run.finished', { status: 'failed' });
+    throw error;
   }
-  console.log(JSON.stringify(report, null, 2));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

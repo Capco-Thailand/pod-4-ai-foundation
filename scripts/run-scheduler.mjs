@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { logStep } from './log-step.mjs';
 
 const usage = 'Usage: node scripts/run-scheduler.mjs [--interval-seconds SECONDS] -- EXECUTABLE [ARGS...]';
-const defaultIntervalSeconds = 1800;
+const defaultIntervalSeconds = 60;
 const maxIntervalSeconds = Math.floor(2_147_483_647 / 1000);
 
 export function parseArguments(args) {
@@ -35,7 +35,7 @@ async function runCommand(command, commandArgs, runId) {
   if (code !== 0) throw new Error(signal ? `terminated by ${signal}` : `exited with code ${code}`);
 }
 
-export async function runScheduler({ command, commandArgs, intervalMs, signal }, runJob = runCommand) {
+export async function runScheduler({ command, commandArgs, intervalMs, signal, recordSchedule }, runJob = runCommand) {
   while (!signal.aborted) {
     const runId = randomUUID();
     const started = performance.now();
@@ -50,10 +50,12 @@ export async function runScheduler({ command, commandArgs, intervalMs, signal },
 
     if (signal.aborted) break;
     logStep('info', 'Scheduler', `Next run in ${intervalMs / 1000}s`);
+    recordSchedule?.(runId, 'scheduler.waiting', { next_at: new Date(Date.now() + intervalMs).toISOString() });
     try {
       await delay(intervalMs, undefined, { signal });
     } catch (error) {
       if (error.name !== 'AbortError') throw error;
+      recordSchedule?.(runId, 'scheduler.stopped');
     }
   }
 }

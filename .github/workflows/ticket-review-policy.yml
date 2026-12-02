@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  issues: read
   pull-requests: write
   statuses: write
 
@@ -77,18 +78,41 @@ jobs:
               return sections.length === 1 ? sections[0][1].trim() : '';
             };
 
-            async function approvedPlan(plan, path, ticket) {
+            async function approvedPlan(plan, path, ticket, accepted) {
               const links = [...plan.matchAll(/^\*\*Plan approval:\*\*[ \t]*(\S+)[ \t]*$/gim)];
               const url = links[0]?.[1];
-              const reference = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/[1-9]\d*#issuecomment-([1-9]\d*)$/i
+              const reference = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/([1-9]\d*)#issuecomment-([1-9]\d*)$/i
                 .exec(url ?? '');
               if (links.length !== 1 || reference?.[1].toLowerCase() !==
                 (repo.owner + '/' + repo.repo).toLowerCase()) return false;
 
-              const { data: comment } = await issues.getComment({ ...repo, comment_id: Number(reference[2]) });
-              const revision = /^Plan approved: ([a-f0-9]{40})$/i.exec(comment.body?.trim() ?? '')?.[1];
-              if (!revision || comment.html_url?.toLowerCase() !== url.toLowerCase() ||
-                comment.user?.login === pr.user.login || !await canReview(comment.user)) return false;
+              const { data: comment } = await issues.getComment({ ...repo, comment_id: Number(reference[3]) });
+              if (comment.html_url?.toLowerCase() !== url.toLowerCase()) return false;
+              const evidence = [...plan.matchAll(/^\*\*Plan approval event:\*\*[ \t]+([1-9]\d*)[ \t]*\r?$/gm)];
+              let revision;
+              if (evidence.length) {
+                const issueUrl = url.toLowerCase().split('#')[0];
+                const ticketIssues = accepted.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+(?=$|[\s)>\]#.,])/gi) ?? [];
+                if (evidence.length !== 1 || comment.user?.login?.toLowerCase() !== pr.user.login.toLowerCase()
+                    || !ticketIssues.some((link) => link.toLowerCase() === issueUrl)) return false;
+                revision = /^Plan ready: ([a-f0-9]{40})\r?$/m.exec(comment.body ?? '')?.[1];
+                const issueParams = { ...repo, issue_number: Number(reference[2]), per_page: 100 };
+                const comments = await github.paginate(issues.listComments, issueParams);
+                const latest = comments.findLast((entry) => entry.user?.login?.toLowerCase() === pr.user.login.toLowerCase()
+                  && /^Plan ready: [a-f0-9]{40}\r?$/m.test(entry.body ?? ''));
+                if (latest?.id !== comment.id) return false;
+                const events = await github.paginate(issues.listEvents, issueParams);
+                const label = events.filter((event) => ['labeled', 'unlabeled'].includes(event.event)
+                  && event.label?.name === 'plan-approved')
+                  .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id).at(-1);
+                if (label?.event !== 'labeled' || String(label.id) !== evidence[0][1]
+                    || !(Date.parse(label.created_at) > Date.parse(comment.updated_at))
+                    || !await canReview(label.actor)) return false;
+              } else {
+                revision = /^Plan approved: ([a-f0-9]{40})$/i.exec(comment.body?.trim() ?? '')?.[1];
+                if (comment.user?.login?.toLowerCase() === pr.user.login.toLowerCase() || !await canReview(comment.user)) return false;
+              }
+              if (!revision) return false;
 
               const { data: comparison } = await repos.compareCommitsWithBasehead({
                 ...repo, basehead: revision + '...' + pr.head.sha,
@@ -112,6 +136,8 @@ jobs:
               const requirements = /^Type:[ \t]*ticket\/UX[ \t]*$/im.test(pr.body ?? '') ||
                 files.some((file) => changedIn(file, ticketDirectory));
               const implementation = /^Type:[ \t]*implementation[ \t]*$/im.test(pr.body ?? '') || plans.length > 0;
+              const scheduled = /^pod4\/issue-[1-9]\d*$/.test(pr.head.ref);
+              let scheduledAutoMerge = false;
 
               if (requirements) {
                 if (pr.auto_merge) {
@@ -141,14 +167,23 @@ jobs:
                 if (fields.length !== 1 || (!criticalSeverity && !['low', 'medium', 'high'].includes(value))) {
                   throw new Error('The accepted ticket needs one valid Risk or Severity value.');
                 }
-                if ((value === 'high' || criticalSeverity) && !await approvedPlan(plan, path, ticket)) {
+                if ((value === 'high' || criticalSeverity) && !await approvedPlan(plan, path, ticket, accepted)) {
                   await status('failure', 'The current plan needs verified human approval. See the Foundation ticket guide.');
                   return;
                 }
+                if (scheduled) {
+                  const protectedPath = /(?:^|\/)(?:\.github|\.agents|\.codex|_bmad|migrations|infra|terraform|secrets?|\.env(?!\.example$)(?:\.[^/]+)?|\.npmrc|id_(?:rsa|ed25519))(?:\/|$)|\.(?:tf|pem|key|p12|pfx)$/i;
+                  if (files.some(({ filename, previous_filename }) =>
+                    protectedPath.test(filename) || protectedPath.test(previous_filename ?? ''))) {
+                    await status('failure', 'Scheduled PR touches protected paths and needs manual review.');
+                    return;
+                  }
+                  scheduledAutoMerge = true;
+                }
               }
 
-              const scheduled = /^pod4\/issue-[1-9]\d*$/.test(pr.head.ref);
-              if (implementation && !scheduled && !pr.draft && pr.head.repo?.full_name === pr.base.repo.full_name && !pr.auto_merge) {
+              if (implementation && (!scheduled || scheduledAutoMerge) && !pr.draft &&
+                  pr.head.repo?.full_name === pr.base.repo.full_name && !pr.auto_merge) {
                 execFileSync('gh', [
                   'pr', 'merge', String(pull_number), '--repo', repo.owner + '/' + repo.repo,
                   '--auto', '--squash', '--match-head-commit', pr.head.sha,

@@ -37,6 +37,8 @@ function scenario({
   planText = '**Ticket:** ' + ticket + '\r\n',
   reviewedPlan = approvedPlan,
   approvalComment = planComment,
+  issueComments = [approvalComment],
+  issueEvents = [],
   comparison = 'ahead',
   headRef = 'feature/fr-01',
 }) {
@@ -58,6 +60,8 @@ function scenario({
         listReviews: async () => reviews,
       },
       issues: {
+        listComments: async () => issueComments,
+        listEvents: async () => issueEvents,
         getComment: async ({ comment_id }) => {
           assert.equal(comment_id, 42);
           return { data: approvalComment };
@@ -74,7 +78,7 @@ function scenario({
           return { data: { type: 'file', encoding: 'base64', content: Buffer.from(content).toString('base64') } };
         },
         getCollaboratorPermissionLevel: async ({ username }) =>
-          ({ data: { permission: username === maintainer.login ? 'write' : 'read' } }),
+          ({ data: { permission: [maintainer.login, 'author'].includes(username) ? 'write' : 'read' } }),
         createCommitStatus: async ({ sha, state }) => {
           assert.equal(sha, pr.head.sha);
           statuses.push(state);
@@ -122,20 +126,42 @@ test('Low and Medium implementation PRs use the accepted ticket and request auto
   assert.equal(draft.merges.length, 0);
 });
 
-test('scheduled implementation branches check the policy without requesting auto-merge', async () => {
+test('scheduled Low and Medium PRs enable auto-merge only when ready and eligible', async () => {
   const headRef = 'pod4/issue-42';
-  const planText = approvedPlan + '**Plan approval:** ' + planApprovalUrl + '\n';
-  for (const options of [{}, { acceptedTicket: '**Risk:** High', planText }]) {
-    const result = scenario({ headRef, ...options });
+  for (const acceptedTicket of ['**Risk:** Low', '**Risk:** Medium']) {
+    const result = scenario({ headRef, acceptedTicket });
     await result.run();
     assert.deepEqual(result.statuses, ['pending', 'success']);
-    assert.equal(result.merges.length, 0);
+    assert.deepEqual(result.merges[0]?.[1], [
+      'pr', 'merge', '4', '--repo', full_name, '--auto', '--squash', '--match-head-commit', 'head-sha',
+    ]);
   }
+  const draft = scenario({ headRef, acceptedTicket: '**Risk:** Medium', draft: true });
+  await draft.run();
+  assert.equal(draft.merges.length, 0);
+
+  const sensitive = scenario({ headRef, acceptedTicket: '**Risk:** Medium', paths: [plan, 'infra/deploy.js'] });
+  await sensitive.run();
+  assert.deepEqual(sensitive.statuses, ['pending', 'failure']);
+  assert.equal(sensitive.merges.length, 0);
+});
+
+test('scheduled High-risk PRs enable auto-merge after passing the plan approval gate', async () => {
+  const headRef = 'pod4/issue-42';
+  const planText = approvedPlan + '**Plan approval:** ' + planApprovalUrl + '\n';
+  const approved = scenario({ headRef, acceptedTicket: '**Risk:** High', planText });
+  await approved.run();
+  assert.deepEqual(approved.statuses, ['pending', 'success']);
+  assert.equal(approved.merges.length, 1);
 
   const unapproved = scenario({ headRef, acceptedTicket: '**Risk:** High' });
   await unapproved.run();
   assert.deepEqual(unapproved.statuses, ['pending', 'failure']);
   assert.equal(unapproved.merges.length, 0);
+  const protectedChange = scenario({ headRef, acceptedTicket: '**Risk:** High', planText, paths: [plan, 'infra/deploy.js'] });
+  await protectedChange.run();
+  assert.deepEqual(protectedChange.statuses, ['pending', 'failure']);
+  assert.equal(protectedChange.merges.length, 0);
 });
 
 test('High risk and Critical bug severity use plan approval to enable auto-merge', async () => {
@@ -162,6 +188,33 @@ test('High risk and Critical bug severity use plan approval to enable auto-merge
     await result.run();
     assert.deepEqual(result.statuses, ['pending', 'failure']);
     assert.equal(result.merges.length, 0);
+  }
+});
+
+test('checks the current issue label against the latest scheduler plan announcement', async () => {
+  const announcement = { id: 42, html_url: planApprovalUrl, body: `Plan ready: ${planRevision}`,
+    user: { login: 'author', type: 'User' }, updated_at: '2026-12-02T11:00:00Z' };
+  const label = { id: 50, event: 'labeled', label: { name: 'plan-approved' }, actor: maintainer,
+    created_at: '2026-12-02T11:00:01Z' };
+  const options = { headRef: 'pod4/issue-12',
+    acceptedTicket: '**Risk:** High\nhttps://github.com/team/project/issues/12\n',
+    planText: `${approvedPlan}**Plan approval:** ${planApprovalUrl}\n**Plan approval event:** 50\n`,
+    approvalComment: announcement, issueEvents: [label] };
+  const result = scenario(options);
+  await result.run();
+  assert.deepEqual(result.statuses, ['pending', 'success']);
+  const sameAccount = scenario({ ...options, issueEvents: [{ ...label, actor: announcement.user }] });
+  await sameAccount.run();
+  assert.deepEqual(sameAccount.statuses, ['pending', 'success']);
+  for (const invalid of [
+    { issueEvents: [label, { ...label, id: 51, event: 'unlabeled' }] },
+    { issueEvents: [{ ...label, created_at: announcement.updated_at }] },
+    { issueEvents: [{ ...label, actor: { login: 'visitor', type: 'User' } }] },
+    { issueComments: [announcement, { ...announcement, id: 43, body: 'Plan ready: ' + 'a'.repeat(40) }] },
+  ]) {
+    const rejected = scenario({ ...options, ...invalid });
+    await rejected.run();
+    assert.deepEqual(rejected.statuses, ['pending', 'failure']);
   }
 });
 

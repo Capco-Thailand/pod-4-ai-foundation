@@ -58,7 +58,7 @@ Setup keeps existing project guides and identical overrides. If an override diff
 
 Run a single GitHub dry run or start the foreground scheduler from the Foundation checkout or a consuming project. [GitHub issue scheduler guide](docs/GITHUB_ISSUE_SCHEDULER.md)
 
-Run `npm start` to continuously assess tickets and launch eligible builds in Codex. Use `npm run build:issues` for one build pass or `npm run schedule:dry-run` for continuous assessment only. Build output stays in local checkouts under `.pod4-builds/`.
+Run `npm start` to continuously assess tickets, build eligible work in Codex, and publish verified builds. Use `npm run schedule:builds` for continuous local builds, `npm run build:issues` for one local build pass, or `npm run schedule:dry-run` for continuous assessment only. Local build output is stored under `.pod4-builds/`.
 
 ### GitHub issue types and risk
 
@@ -71,7 +71,7 @@ Use the project's story or bug label. The scheduler reads the classification fro
 
 - Set **Status** to `Not Started` under **Progress & Handover**. The scheduler skips issues whose handover shows `In Progress`, `Blocked`, `In Review`, or `Done`, and issues linked to an open PR.
 - Low or medium is eligible when the accepted ticket links back to the issue and no high-risk rule applies. High risk, critical bug severity, and missing or conflicting classifications require human review. PR risk is assessed separately.
-- The dry run reports decisions locally. Build mode uses the same classification before launching Codex. PR publishing and automatic merging remain pending.
+- The dry run reports decisions locally. Build mode uses the same classification before launching Codex. `npm start` opens ready PRs for verified Low and Medium tickets and lets the ticket policy enable auto-merge. See the [scheduler guide](docs/GITHUB_ISSUE_SCHEDULER.md#publish-pull-requests-and-enable-auto-merge).
 
 ### Example story issue
 

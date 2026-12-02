@@ -7,7 +7,7 @@ test('parses a portable command and preserves its arguments', () => {
   assert.deepEqual(parseArguments(['--', 'node', 'a worker.mjs', '--dry-run']), {
     command: 'node',
     commandArgs: ['a worker.mjs', '--dry-run'],
-    intervalMs: 1_800_000,
+    intervalMs: 60_000,
   });
   assert.equal(parseArguments(['--interval-seconds', '2', '--', 'node']).intervalMs, 2000);
   for (const seconds of ['0', '-1', '0.5', 'abc', '2147484']) {
@@ -62,9 +62,14 @@ test('shutdown interrupts the wait between jobs', async (t) => {
   t.mock.method(console, 'error', () => {});
   const shutdown = new AbortController();
   const worker = t.mock.fn(async () => {});
-  const completion = runScheduler({ intervalMs: 60_000, signal: shutdown.signal }, worker);
+  const recordSchedule = t.mock.fn();
+  const completion = runScheduler({ intervalMs: 60_000, signal: shutdown.signal, recordSchedule }, worker);
   await delay(1);
   shutdown.abort();
   await completion;
   assert.equal(worker.mock.callCount(), 1);
+  const [waiting, stopped] = recordSchedule.mock.calls.map(({ arguments: args }) => args);
+  assert.equal(waiting[1], 'scheduler.waiting');
+  assert.ok(Date.parse(waiting[2].next_at) > Date.now());
+  assert.deepEqual(stopped, [waiting[0], 'scheduler.stopped']);
 });
